@@ -26,6 +26,7 @@ PlayerSettings:
     Android: asia.jpedu.jpgame
   overrideDefaultApplicationIdentifier: 1
   AndroidBundleVersionCode: 1
+  AndroidTargetArchitectures: 3
   AndroidMinSdkVersion: 24
   AndroidTargetSdkVersion: 34
   androidAppBundle: 0
