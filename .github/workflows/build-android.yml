@@ -7,10 +7,13 @@ name: Build Android APK
 # exist, every build fails at Unity activation, so pushes must not burn
 # Actions runs. Re-add a push trigger after the license is in place.
 #
-# License secrets (one of these paths, from ken's own Unity account):
-#   UNITY_LICENSE                      — Personal .ulf file content, or
-#   UNITY_EMAIL + UNITY_PASSWORD (+ UNITY_SERIAL if Pro)
-# Without them GameCI cannot activate Unity and the build stops there.
+# License (from ken's own Unity account): unity-builder@v4 requires a
+# .ulf (UNITY_LICENSE) or a serial — UNITY_EMAIL + UNITY_PASSWORD alone
+# fail its pre-flight, and Unity has discontinued Personal manual
+# (.alf -> .ulf) activation on the web. So when UNITY_LICENSE is not
+# set, the "Mint Unity license" step below runs the Editor once with
+# UNITY_EMAIL + UNITY_PASSWORD to activate Personal online and exports
+# the resulting Unity_lic.ulf as UNITY_LICENSE for the builder step.
 #
 # Signing: by default the APK is DEBUG-signed (Unity's built-in debug
 # keystore) — no signing secrets needed, fine for internal phone tests.
@@ -42,10 +45,45 @@ jobs:
           key: Library-jp-game-android
           restore-keys: Library-jp-game-
 
+      - name: Mint Unity license (.ulf) via Editor activation
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          LIC_HOME="$GITHUB_WORKSPACE/.unity-license-home"
+          mkdir -p "$LIC_HOME"
+          docker run --rm \
+            --entrypoint /bin/bash \
+            -e HOME=/unity-home \
+            -e UNITY_EMAIL \
+            -e UNITY_PASSWORD \
+            -v "$LIC_HOME:/unity-home" \
+            unityci/editor:ubuntu-2022.3.50f1-android-3 \
+            -c 'exec /opt/unity/Editor/Unity -batchmode -nographics -quit -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -logFile /unity-home/activation.log' \
+            || echo "Editor exited non-zero; checking for Unity_lic.ulf anyway"
+          if [ -f "$LIC_HOME/activation.log" ]; then
+            echo "--- activation log (license-related lines) ---"
+            grep -iE "licens|activat" "$LIC_HOME/activation.log" | grep -vi "password" | tail -30 || true
+            echo "--- end activation log excerpt ---"
+          fi
+          ULF="$LIC_HOME/.local/share/unity3d/Unity/Unity_lic.ulf"
+          if [ ! -s "$ULF" ]; then
+            echo "::error::Unity activation produced no Unity_lic.ulf - see activation log excerpt above"
+            exit 1
+          fi
+          {
+            echo "UNITY_LICENSE<<UNITY_ULF_DELIMITER"
+            cat "$ULF"
+            echo
+            echo "UNITY_ULF_DELIMITER"
+          } >> "$GITHUB_ENV"
+          echo "Minted Unity_lic.ulf ($(stat -c%s "$ULF") bytes); exported as UNITY_LICENSE for the builder step."
+
       - name: Build with GameCI
         uses: game-ci/unity-builder@v4
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE || env.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
