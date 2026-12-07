@@ -120,7 +120,13 @@ jobs:
           mkdir -p "$DL/pkg"
           bsdtar -xf "$DL/android.pkg" -C "$DL/pkg"
           rm -f "$DL/android.pkg"
-          bsdtar -xf "$DL/pkg/Payload" -C "$ANDROID_PLAYER"
+          PAYLOAD_FILE="$(find "$DL/pkg" -type f -name Payload | head -n 1)"
+          if [ -z "$PAYLOAD_FILE" ]; then
+            echo "::error::No Payload file found inside the Android module .pkg; extracted contents:"
+            find "$DL/pkg" -maxdepth 3 | head -n 50
+            exit 1
+          fi
+          bsdtar -xf "$PAYLOAD_FILE" -C "$ANDROID_PLAYER"
           rm -rf "$DL/pkg"
 
           SDK="$ANDROID_PLAYER/SDK"
