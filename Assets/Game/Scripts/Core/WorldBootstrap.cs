@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using JpGame.Player;
 using JpGame.UI;
@@ -17,9 +18,16 @@ namespace JpGame.Core
     {
         private void Awake()
         {
-            // World
+            // World: built in logged stages. A stage that throws on
+            // device is reported with its full stack (LogException) and
+            // the later stages — and the player/camera below — still
+            // run, so a build failure can never freeze silently again.
             var worldGo = new GameObject("World");
-            worldGo.AddComponent<WorldBuilder>();
+            var builder = worldGo.AddComponent<WorldBuilder>();
+            Stage("ground+path", builder.BuildGround);
+            Stage("zones+boss", builder.BuildZones);
+            Stage("environment", builder.BuildEnvironment);
+            Stage("sunlight", BuildSunlight);
 
             // Player
             var playerGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -59,6 +67,33 @@ namespace JpGame.Core
             ui.BindWeapons(weaponController);
 
             Debug.Log("[WorldBootstrap] jp-game world built: island, 3 zones, boss area, weapons ready.");
+        }
+
+        private static void Stage(string name, Action action)
+        {
+            try
+            {
+                action();
+                Debug.Log($"[WorldBootstrap] stage ok: {name}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+
+        /// <summary>
+        /// The world's sun. Neither World.unity nor any script provided
+        /// a light, so the island was lit by dim ambient alone; one
+        /// directional light, angled like late morning, fixes that.
+        /// </summary>
+        private static void BuildSunlight()
+        {
+            var go = new GameObject("Sun");
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.15f;
+            go.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
     }
 }
