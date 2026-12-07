@@ -114,7 +114,17 @@ jobs:
           # Officially a .pkg (xar) even for Linux editors; its Payload is a
           # gzipped cpio whose root IS the AndroidPlayer directory.
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libarchive-tools >/dev/null
+          # libarchive-tools provides bsdtar (for the .pkg below); the rest are
+          # the Editor binary's runtime libraries, which the ubuntu-latest
+          # runner image does not ship (it lacks even libxml2.so.2, so the
+          # Editor cannot start at all without them).
+          sudo apt-get install -y -qq libarchive-tools libxml2 libnss3 libxss1 \
+            libasound2t64 libpulse0 libxkbcommon0 libgbm1 libdrm2 libcairo2 \
+            libpango-1.0-0 libpangocairo-1.0-0 libglu1-mesa libxcomposite1 \
+            libxdamage1 libxfixes3 libxrandr2 libxi6 libxtst6 libxcursor1 \
+            libxext6 libxrender1 libudev1 libdbus-1-3 libcap2 >/dev/null
+          sudo apt-get install -y -qq libgtk-3-0t64 libatk1.0-0t64 \
+            libglib2.0-0t64 xvfb >/dev/null || true
           fetch "$CDN/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$UNITY_VERSION.pkg" 674424830 "$DL/android.pkg"
           echo "ad23da4a010c0fb973b78fded0528d2f  $DL/android.pkg" | md5sum -c -
           mkdir -p "$DL/pkg"
@@ -193,6 +203,8 @@ jobs:
               exit 1
             fi
           done
+          echo "--- ldd check on the Editor binary (informational) ---"
+          ldd "$UNITY_BIN" | grep "not found" || echo "Editor binary: all shared libraries resolved"
           echo "--- disk after full Unity install ---"
           df -h
           echo "Unity $UNITY_VERSION installed at $UNITY_BIN"
