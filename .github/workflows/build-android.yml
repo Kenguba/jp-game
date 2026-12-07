@@ -34,7 +34,10 @@ on:
 jobs:
   build:
     name: Build Android (IL2CPP, no Docker)
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: ubuntu-latest now resolves to a 26.04 image where
+    # libxml2.so.2 (which the 2022.3 Editor binary links against) no
+    # longer exists in the archive.
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
