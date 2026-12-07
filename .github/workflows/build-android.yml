@@ -251,15 +251,19 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
+          # NOTE: the runner invokes step scripts with bash -e, so the Editor
+          # call must be guarded with || or a non-zero exit would kill the
+          # step before the log capture below can run.
+          BUILD_RC=0
           "$UNITY_BIN" -batchmode -nographics -quit \
             -projectPath "$GITHUB_WORKSPACE" \
             -buildTarget Android \
             -executeMethod JpGame.Editor.BuildScript.BuildAndroid \
-            -logFile "$RUNNER_TEMP/build.log"
-          BUILD_RC=$?
+            -logFile "$RUNNER_TEMP/build.log" || BUILD_RC=$?
           cp "$RUNNER_TEMP/build.log" "$GITHUB_WORKSPACE/ci-logs/build.log" || true
           if [ ! -s build/Android/jp-game.apk ]; then
             echo "::error::Build produced no APK (Editor exit code $BUILD_RC) - see log excerpts below"
+            grep -E "error CS[0-9]+" "$RUNNER_TEMP/build.log" | sort -u || true
             grep -iE "error|exception|failed" "$RUNNER_TEMP/build.log" | tail -60 || true
             exit 1
           fi
