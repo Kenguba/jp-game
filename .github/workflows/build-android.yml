@@ -3,20 +3,28 @@ name: Build Android APK
 # Builds run ONLY here (GitHub Actions), per project rule: the control
 # machine never builds locally.
 #
-# First run will fail until ken adds his Unity license secrets:
-#   UNITY_LICENSE (or UNITY_EMAIL / UNITY_PASSWORD / UNITY_SERIAL)
-# obtained by activating Unity Personal on his own account.
-# See README "Build plan" for the exact steps.
+# Manual dispatch ONLY (no push trigger): until the Unity license secrets
+# exist, every build fails at Unity activation, so pushes must not burn
+# Actions runs. Re-add a push trigger after the license is in place.
+#
+# License secrets (one of these paths, from ken's own Unity account):
+#   UNITY_LICENSE                      — Personal .ulf file content, or
+#   UNITY_EMAIL + UNITY_PASSWORD (+ UNITY_SERIAL if Pro)
+# Without them GameCI cannot activate Unity and the build stops there.
+#
+# Signing: by default the APK is DEBUG-signed (Unity's built-in debug
+# keystore) — no signing secrets needed, fine for internal phone tests.
+# Tick the dispatch input `use_release_signing` only for release builds;
+# that path needs ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS /
+# ANDROID_KEYALIAS_NAME / ANDROID_KEYALIAS_PASS.
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "Assets/**"
-      - "Packages/**"
-      - "ProjectSettings/**"
-      - ".github/workflows/build-android.yml"
+    inputs:
+      use_release_signing:
+        description: "Use the release keystore (needs keystore secrets)"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -45,11 +53,13 @@ jobs:
           unityVersion: 2022.3.50f1
           targetPlatform: Android
           androidAppBundle: false
-          androidKeystoreName: jp-game.keystore
-          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
-          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          # Release-signing path (only when the dispatch input is on);
+          # empty values = Unity debug signing.
+          androidKeystoreName: ${{ inputs.use_release_signing && 'jp-game.keystore' || '' }}
+          androidKeystoreBase64: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          androidKeystorePass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_PASS || '' }}
+          androidKeyaliasName: ${{ inputs.use_release_signing && secrets.ANDROID_KEYALIAS_NAME || '' }}
+          androidKeyaliasPass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYALIAS_PASS || '' }}
 
       - uses: actions/upload-artifact@v4
         with:
