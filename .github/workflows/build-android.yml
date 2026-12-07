@@ -15,8 +15,8 @@ name: Build Android APK
 # Signing: by default the APK is DEBUG-signed (Unity's built-in debug
 # keystore) — no signing secrets needed, fine for internal phone tests.
 # Tick the dispatch input `use_release_signing` only for release builds;
-# that path needs ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS /
-# ANDROID_KEYALIAS_NAME / ANDROID_KEYALIAS_PASS.
+# that path needs ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+# ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
 
 on:
   workflow_dispatch:
@@ -57,9 +57,9 @@ jobs:
           # empty values = Unity debug signing.
           androidKeystoreName: ${{ inputs.use_release_signing && 'jp-game.keystore' || '' }}
           androidKeystoreBase64: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          androidKeystorePass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_PASS || '' }}
-          androidKeyaliasName: ${{ inputs.use_release_signing && secrets.ANDROID_KEYALIAS_NAME || '' }}
-          androidKeyaliasPass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYALIAS_PASS || '' }}
+          androidKeystorePass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          androidKeyaliasName: ${{ inputs.use_release_signing && secrets.ANDROID_KEY_ALIAS || '' }}
+          androidKeyaliasPass: ${{ inputs.use_release_signing && secrets.ANDROID_KEY_PASSWORD || '' }}
 
       - uses: actions/upload-artifact@v4
         with:
