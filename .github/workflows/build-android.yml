@@ -13,10 +13,12 @@ name: Build Android APK
 # list per Unity's official editor-release API for LINUX x86_64):
 # Android player (.pkg), OpenJDK 11, SDK tools, NDK r23b, build-tools
 # 34.0.0, platform-tools, SDK platforms 33/34/35, cmdline-tools 6.0.
-# The license is a Personal license activated online by the Editor
-# itself with UNITY_EMAIL + UNITY_PASSWORD (Unity has discontinued
+# The Personal license is activated by the Editor's bundled Licensing
+# Client (--activate-ulf --include-personal) with UNITY_EMAIL +
+# UNITY_PASSWORD: the Editor's own -username/-password flags only sign
+# in and never activate Personal in batch mode, Unity has discontinued
 # Personal manual .alf -> .ulf activation on the web, and
-# game-ci/unity-builder is no longer used).
+# game-ci/unity-builder is no longer used.
 #
 # Signing: the APK is DEBUG-signed (Unity's built-in debug keystore),
 # fine for internal phone tests. The use_release_signing input remains
@@ -219,19 +221,28 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
-          "$UNITY_BIN" -batchmode -nographics -quit \
-            -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" \
-            -logFile "$RUNNER_TEMP/activation.log" \
-            || echo "Editor exited non-zero; checking for Unity_lic.ulf anyway"
-          if [ -f "$RUNNER_TEMP/activation.log" ]; then
-            grep -iE "licens|activat" "$RUNNER_TEMP/activation.log" | grep -vi "password" | tail -30 \
-              > "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt" || true
-            cat "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt"
+          # The Editor's own -username/-password flags only sign in; they do
+          # NOT activate a Personal license in batch mode (verified in run
+          # 47919900174: access token updated, then "No ULF license found /
+          # 0 entitlements"). The bundled Licensing Client does the actual
+          # Personal activation and writes Unity_lic.ulf.
+          LIC_CLIENT="$(find "$(dirname "$UNITY_BIN")" -type f -name "Unity.Licensing.Client" | head -n 1)"
+          if [ -z "$LIC_CLIENT" ]; then
+            echo "::error::Unity.Licensing.Client not found in the Editor install"
+            exit 1
           fi
+          chmod +x "$LIC_CLIENT" || true
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 "$LIC_CLIENT" \
+            --activate-ulf --include-personal \
+            --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" \
+            > "$RUNNER_TEMP/activate-ulf.log" 2>&1 \
+            || echo "Licensing client exited non-zero; checking for Unity_lic.ulf anyway"
+          grep -vi "password" "$RUNNER_TEMP/activate-ulf.log" | tail -30 \
+            > "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt" || true
+          cat "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt"
           ULF="$HOME/.local/share/unity3d/Unity/Unity_lic.ulf"
           if [ ! -s "$ULF" ]; then
-            echo "::error::Unity activation produced no Unity_lic.ulf - see log tail below"
-            tail -100 "$RUNNER_TEMP/activation.log" | grep -vi "password" || true
+            echo "::error::Licensing client activation produced no Unity_lic.ulf - see log excerpt above"
             exit 1
           fi
           echo "Unity Personal license activated (Unity_lic.ulf present, $(stat -c%s "$ULF") bytes)."
