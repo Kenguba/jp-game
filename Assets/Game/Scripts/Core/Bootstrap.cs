@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using JpGame.Data;
@@ -33,7 +34,8 @@ namespace JpGame.Core
             yield return null;
 
             _loading.SetProgress(0.20f, "准备弹药池…");
-            ProjectilePool.Create(projectilePoolWarmUp);
+            try { ProjectilePool.Create(projectilePoolWarmUp); }
+            catch (Exception e) { Debug.LogException(e); } // optional warm-up: pool creates on demand
             yield return null;
 
             _loading.SetProgress(0.35f, "正在前往小岛…");
