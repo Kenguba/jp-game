@@ -8,72 +8,126 @@ carrying the correct kana.
 
 ## Locked design （已定版，不要改）
 
-- **Engine**: Unity 2022.3 LTS, URP (Universal Render Pipeline), C#
+- **Engine**: Unity 2022.3 LTS (2022.3.50f1), URP (Universal Render Pipeline), C#
 - **Platform**: Android first; Unity Personal (free) license
 - **Genre**: 3D open-world exploration + monster fighting + Japanese learning
 - **World**: ONE small explorable island (V1 scope, not a huge open world):
-  procedural ground, paths, placeholder houses / trees / rocks, three zones
-  and a boss area
+  a procedurally built Japanese village — houses, trees (incl. sakura),
+  rocks, fences, stone lamps, dirt paths, signboards and a torii gate
 - **Zones unlock by gojuon row**: あ zone open at start → clear it to open the
   か zone gate → then the さ zone gate
 - **Core loop**:
   1. The game plays a kana pronunciation and shows its romaji as the quest target
   2. Monsters roam each zone carrying a kana on them
-  3. The player hunts and taps/shoots the monster with the correct kana to kill it
+  3. The player hunts and attacks the monster with the correct kana
   4. Hitting a wrong monster costs HP and records the target kana as a mistake
   5. Clearing every kana of a row opens the next zone gate and awards stars
-- **Boss**: at the far end of the island. The Boss fight uses ONLY kana the
-  player previously got wrong (spaced repetition / mistake review queue,
-  persisted across sessions). A mistake kana leaves the queue after two
-  correct Boss hits
+- **Boss**: at the far end of the island, behind the torii. The Boss fight
+  uses ONLY kana the player previously got wrong (spaced repetition /
+  mistake review queue, persisted across sessions). A mistake kana leaves
+  the queue after two correct Boss hits
 - **Controls**: virtual joystick to move (free roam), follow camera,
-  tap a monster to attack it; WASD works in the editor
+  tap/hold a monster to attack with the equipped weapon; WASD + number
+  keys + mouse wheel work in the editor
 
-## V1 scope （只做这些）
+## 框架架构 (Framework)
 
-- Main menu, HUD (target romaji + replay-sound button, HP, score)
-- あ / か / さ rows — 15 kana, 3 zone levels + 1 boss area structure
-- Pronunciation hook (`IPronunciationPlayer`; placeholder implementation —
-  recorded clips or Japanese TTS plug in behind the same interface)
-- HP, score, stars, row-clear and game-over screens
-- NOT in V1: accounts, shop, multiplayer, more kana rows, iOS build
+分层（数据 → 行为 → 控制 → 表现），全部数据驱动，能配表的不写死在代码里。
 
-## Project layout
+### 数据层 Data
+- `KanaData`：あ/か/さ 三行 15 个假名（字形 + 罗马音 + 行号）
+- `WeaponDefinition`：一把武器 = 一行数据（id、中文名、类别、原型、
+  伤害、射程、攻击间隔、弧度、弹速、弹匣、装弹时间、蓄力时间）
+- `WeaponCatalog`：全部 20 把武器的总表（见武器系统），加武器 = 加一行
+- `BossReview`：错题队列（PlayerPrefs 持久化，Boss 答对 2 次才出队）
 
+### 武器系统 Weapons（十八般武器 + 弓 + 火枪）
+- 总表 20 把：刀、长枪（枪，古典义为矛）、剑、戟、斧头、钺、钩、叉、
+  鞭、锏、锤、抓、镋、棍、槊、棒、拐、流星锤 ＋ 弓、火枪
+  （长枪与火枪是两把不同的武器，id 分别为 `qiang_spear`、`huoqiang`）
+- 行为只有 3 个原型类，20 把武器全是参数差异：
+  - `MeleeWeapon`：弧形挥砍；长枪/戟/槊等长兵器 = 射程长、弧度窄的行
+  - `BowWeapon`：按住蓄力、松手放箭，蓄力决定伤害（弓）
+  - `GunWeapon`：弹匣 + 装弹（火枪，12 发 / 装弹 1.4 秒）
+- 伤害统一走 `IDamageable` 接口，武器不碰具体怪物类；怪的
+  `TakeDamage` 内部调用 `GameManager.ResolveHit` 做假名判定
+  （打对才死，打错不掉血、怪跳一下，玩家扣 HP）
+- 投射物（箭/子弹）走 `ProjectilePool` 对象池，游戏内不反复 Instantiate
+- `WeaponInventory`（拥有列表）+ `WeaponController`（装备/切换/攻击路由，
+  攻击输入只进当前武器）；初始武器 5 把：刀、长枪、斧头、弓、火枪
+- 切换武器：手机用 HUD 的「下一个武器」按钮（武器轮盘可在此接口后替换）；
+  编辑器里数字键 1-9/0 选槽、滚轮循环、R 装弹
+
+### 环境 Environment（程序化日式小岛村庄）
+- `EnvironmentBuilder` 总调度，`HouseBuilder / TreeBuilder / PropBuilder /
+  SignBuilder` 分工，`EnvironmentPalette` 统一共享材质（不许每物一份材质）
+- 内容：民居（墙、双坡屋顶、门、亮窗，多种变体）、树（含樱花变体）、
+  岩石、栅栏、石灯笼、土路、路牌、Boss 区入口的鸟居
+- 分区风味：あ区 = 村落中心（房子最密）；か区 = 林地（树密、樱花多）；
+  さ区 = 岩场 + 灯笼路，通向 Boss 区
+- 层级固定：`Environment/{Houses,Trees,Rocks,Fences,Lamps,Paths,Signs,Gates}`；
+  房屋/树/岩石带碰撞体，玩家不能穿过
+- 路牌文字即学习内容（村名/林名/岩场名 + 罗马音）；路牌与怪物标签暂用
+  TextMesh（TextMeshPro 需要内置日语 SDF 字体资源，项目里还没有；
+  字体落地后只改 `SignBuilder` / `Monster` 两处渲染，内容不动）
+
+### 加载 Loading
+- Boot 场景 → `Bootstrap`：显示加载屏 → 预加载武器图鉴 → 预热投射物池
+  → `SceneLoader` 异步加载 World 场景（进度回调驱动加载条）
+- 用 Unity 内置 `SceneManager` 异步加载；**Addressables 是计划中的下一层**
+  （本轮不加包依赖：没有编辑器无法验证包解析，贸然加会让工程打不开）
+
+### 目录结构（_Project 式，全部收在 Assets/Game 下）
 ```
-Assets/
-  Scenes/          Boot scene notes (world is built in code at runtime)
+Assets/Game/
+  Scenes/            Boot.unity（加载） / World.unity（世界组装）
   Scripts/
-    Core/          KanaData (あ/か/さ + romaji), GameManager (quest target,
-                   HP/score, progression), BossReview (mistake queue),
-                   Pronunciation (audio hook), Bootstrap (builds the game
-                   from an empty scene)
-    Player/        PlayerController (joystick free roam), CameraFollow,
-                   PlayerAttack (tap targeting)
-    World/         WorldBuilder (procedural island), WorldZone, ZoneGate,
-                   BossAreaTrigger
-    Monsters/      Monster (kana label, wander/approach AI), MonsterSpawner
-    UI/            VirtualJoystick, UIManager (HUD + panels)
-Packages/          manifest.json (URP, TextMeshPro, uGUI)
-ProjectSettings/ Project version 2022.3.50f1, Android player settings
-.github/workflows/ GameCI Android build
+    Core/            Bootstrap（加载流）, WorldBootstrap（世界组装）,
+                     SceneLoader, GameManager, BossReview, KanaData,
+                     Pronunciation
+    Data/            WeaponDefinition, WeaponCatalog
+    Gameplay/
+      IDamageable.cs
+      Player/        PlayerController, PlayerAttack（输入路由）, CameraFollow
+      Weapons/       WeaponBase, MeleeWeapon, BowWeapon, GunWeapon,
+                     Projectile, ProjectilePool, WeaponInventory,
+                     WeaponController
+      Monsters/      Monster（实现 IDamageable）, MonsterSpawner
+      World/         WorldBuilder, WorldZone, ZoneGate, BossAreaTrigger,
+        Environment/ EnvironmentBuilder, EnvironmentPalette, HouseBuilder,
+                     TreeBuilder, PropBuilder, SignBuilder
+    UI/              UIManager（HUD + 武器栏）, VirtualJoystick, LoadingScreen
+    Utils/           ObjectPool
+  ScriptableObjects/Weapons/  武器 SO 资产预留（当前数据源是代码目录表）
+  Prefabs/           Weapons / Projectiles / Monsters（预留，当前运行时生成）
+  Art/               Materials（调色板 .mat，与 EnvironmentPalette 同色）
+  Audio/             预留（假名发音片段将放 Audio/Kana/）
+Packages/            manifest.json (URP, TextMeshPro, uGUI)
+ProjectSettings/     2022.3.50f1, Android 设置，包名 asia.jpedu.jpgame
+.github/workflows/   GameCI 安卓打包 + 许可证激活文件申请
 ```
 
 ## Build plan (GitHub Actions / GameCI)
 
 Builds run only on GitHub Actions — never on the control machine.
 
-1. Open this repo in Unity 2022.3.50f1 once, create `Assets/Scenes/Boot.unity`
-   with a single `Bootstrap` GameObject (see `Assets/Scenes/README.md`), commit it
-2. Add repository secrets: `UNITY_LICENSE` (from ken's own Unity Personal
-   activation — **the first CI build needs this; without it GameCI cannot
-   activate Unity**), plus the Android keystore secrets listed in
-   `.github/workflows/build-android.yml`
-3. Run the "Build Android APK" workflow; download the `jp-game-android`
-   artifact and install the APK on the phone for the real-device check
+1. **Unity 许可证（当前唯一卡点）**：仓库目前没有任何 Actions secrets，
+   GameCI 没有许可证就无法激活 Unity，打不了包。ken 需要先有自己的
+   Unity 账号（unity.com 免费注册），之后流程是：
+   运行 `Request Unity Activation File` 工作流得到 .alf → 在
+   https://license.unity3d.com/manual 上传换 .ulf → 把 .ulf 全文存为
+   仓库 secret `UNITY_LICENSE`。这一步之后 Muse 可全程接手。
+2. 签名：默认调试签名（Unity 内置 debug keystore），**不需要任何签名
+   secrets**，足够手机内测；正式发布时在手动触发里勾
+   `use_release_signing` 并配 4 个 `ANDROID_KEYSTORE_*` / `ANDROID_KEYALIAS_*`
+   secrets（通用钥匙 jpcard-release.jks）。
+3. 手动运行 `Build Android APK`（workflow_dispatch，故意不设 push 触发，
+   免得许可证就位前每次推送都白跑失败的构建）→ 下载 `jp-game-android`
+   artifact → 装到手机实测。
 
 ## Status
 
-Scaffold: core gameplay code is in place and wired through `Bootstrap`.
-Not yet done: Boot scene file creation (needs one editor open), HUD Canvas
-layout, monster/player art, real pronunciation audio.
+框架第一版已齐：Boot/World 双场景（仓库内手工 YAML，含全部 .meta）、
+武器系统（20 把 / 3 原型 / 对象池 / 接口伤害）、加载流、程序化村庄环境、
+核心玩法循环。未做：真实发音音频、美术资源（模型/贴图/日文字体）、
+HUD Canvas 排版、iOS。第一个 APK 只差上面的 Unity 许可证一步。
