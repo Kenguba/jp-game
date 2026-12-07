@@ -1,9 +1,12 @@
 name: Request Unity Activation File
 
-# Step 1 of the GameCI Personal-license flow. Do NOT run this until ken
-# has his own Unity account (free at unity.com):
-#   1. Run this workflow manually -> it produces a UnityActivationFile
-#      artifact (a .alf file). No secrets are needed for this step.
+# Step 1 of the Unity Personal-license flow (manual activation).
+# The old game-ci/unity-request-activation-file action was discontinued
+# by GameCI, so this workflow runs the Unity editor binary directly in
+# the official unityci/editor container image and uses its
+# -createManualActivationFile flag. No license or secrets are needed:
+#   1. Run this workflow manually -> it produces an "activation-file"
+#      artifact (a Unity_v2022.3.50f1.alf file).
 #   2. Download the .alf, go to https://license.unity3d.com/manual and
 #      upload it with ken's Unity account to receive a .ulf license file.
 #   3. Save the whole .ulf content as the repository secret UNITY_LICENSE.
@@ -17,15 +20,18 @@ jobs:
   activation:
     name: Generate .alf
     runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-2022.3.50f1-android-3
     steps:
-      - name: Request activation file
-        id: getManualLicenseFile
-        uses: game-ci/unity-request-activation-file@v2
-        with:
-          unityVersion: 2022.3.50f1
+      - name: Create manual activation file
+        run: |
+          /opt/unity/Editor/Unity -batchmode -nographics -quit \
+            -createManualActivationFile -logFile /dev/stdout
+          ls -la ./*.alf
 
       - name: Upload activation file
         uses: actions/upload-artifact@v4
         with:
-          name: UnityActivationFile
-          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          name: activation-file
+          path: ./*.alf
+          if-no-files-found: error
