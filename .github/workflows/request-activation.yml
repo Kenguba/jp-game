@@ -21,7 +21,7 @@ jobs:
     name: Generate .alf
     runs-on: ubuntu-latest
     container:
-      image: unityci/editor:ubuntu-2022.3.50f1-android-3
+      image: unityci/editor:ubuntu-2022.3.50f1-android-4
     steps:
       - name: Create manual activation file
         run: |
