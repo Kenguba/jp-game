@@ -3,23 +3,25 @@ name: Build Android APK
 # Builds run ONLY here (GitHub Actions), per project rule: the control
 # machine never builds locally.
 #
-# Manual dispatch ONLY (no push trigger): until the Unity license secrets
-# exist, every build fails at Unity activation, so pushes must not burn
-# Actions runs. Re-add a push trigger after the license is in place.
+# Manual dispatch ONLY (no push trigger).
 #
-# License (from ken's own Unity account): unity-builder@v4 requires a
-# .ulf (UNITY_LICENSE) or a serial — UNITY_EMAIL + UNITY_PASSWORD alone
-# fail its pre-flight, and Unity has discontinued Personal manual
-# (.alf -> .ulf) activation on the web. So when UNITY_LICENSE is not
-# set, the "Mint Unity license" step below runs the Editor once with
-# UNITY_EMAIL + UNITY_PASSWORD to activate Personal online and exports
-# the resulting Unity_lic.ulf as UNITY_LICENSE for the builder step.
+# NO DOCKER: pulling the unityci/editor image kept dying on
+# GitHub-hosted runners (container-init hangs, runner lost mid-pull),
+# so this workflow installs the Unity Editor directly from Unity's own
+# CDN — the same tarball Unity Hub downloads — plus the official
+# Android module set for 2022.3.50f1 (changeset c3db7f8bf9b1, module
+# list per Unity's official editor-release API for LINUX x86_64):
+# Android player (.pkg), OpenJDK 11, SDK tools, NDK r23b, build-tools
+# 34.0.0, platform-tools, SDK platforms 33/34/35, cmdline-tools 6.0.
+# The license is a Personal license activated online by the Editor
+# itself with UNITY_EMAIL + UNITY_PASSWORD (Unity has discontinued
+# Personal manual .alf -> .ulf activation on the web, and
+# game-ci/unity-builder is no longer used).
 #
-# Signing: by default the APK is DEBUG-signed (Unity's built-in debug
-# keystore) — no signing secrets needed, fine for internal phone tests.
-# Tick the dispatch input `use_release_signing` only for release builds;
-# that path needs ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
-# ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
+# Signing: the APK is DEBUG-signed (Unity's built-in debug keystore),
+# fine for internal phone tests. The use_release_signing input remains
+# declared for interface compatibility, but this route always builds
+# debug; release signing is not wired in this pass.
 
 on:
   workflow_dispatch:
@@ -31,12 +33,25 @@ on:
 
 jobs:
   build:
-    name: Build Android (IL2CPP)
+    name: Build Android (IL2CPP, no Docker)
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+
+      - name: Free runner disk space
+        run: |
+          set -uo pipefail
+          echo "--- disk before cleanup ---"
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android-sdk \
+            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache \
+            /usr/share/swift /usr/local/share/powershell || true
+          sudo docker system prune -af >/dev/null 2>&1 || true
+          echo "--- disk after cleanup ---"
+          df -h
 
       - name: Cache Library
         uses: actions/cache@v4
@@ -45,61 +60,190 @@ jobs:
           key: Library-jp-game-android
           restore-keys: Library-jp-game-
 
-      - name: Mint Unity license (.ulf) via Editor activation
+      - name: Install Unity Editor + Android modules (direct, no Docker)
+        run: |
+          set -euo pipefail
+          UNITY_VERSION="2022.3.50f1"
+          CDN="https://download.unity3d.com/download_unity/c3db7f8bf9b1"
+          GOOGLE="https://dl.google.com/android/repository"
+          export UNITY_PATH="$HOME/unity/$UNITY_VERSION"
+          DL="$RUNNER_TEMP/unity-dl"
+          mkdir -p "$UNITY_PATH" "$DL"
+
+          fetch() { # fetch <url> <expected-size-bytes> <dest>
+            echo "Downloading $1"
+            curl -fL --retry 3 -o "$3" "$1"
+            local actual
+            actual=$(stat -c%s "$3")
+            if [ "$actual" != "$2" ]; then
+              echo "::error::Size mismatch for $1: got $actual bytes, expected $2"
+              exit 1
+            fi
+          }
+          fetch_unzip() { # fetch_unzip <url> <size> <name>; extracts to $DL/<name>.x, removes zip
+            fetch "$1" "$2" "$DL/$3"
+            mkdir -p "$DL/$3.x"
+            unzip -q "$DL/$3" -d "$DL/$3.x"
+            rm -f "$DL/$3"
+          }
+          move_contents() { # move_contents <srcdir> <destdir>
+            mkdir -p "$2"
+            cp -a "$1/." "$2/"
+          }
+
+          # --- Editor core (size + md5 pinned to Unity's official ini) ---
+          fetch "$CDN/LinuxEditorInstaller/Unity.tar.xz" 4125472828 "$DL/Unity.tar.xz"
+          echo "8f9ea1a86e7cd567137fd0e81f1aac4c  $DL/Unity.tar.xz" | md5sum -c -
+          tar -I 'xz -T0' -xf "$DL/Unity.tar.xz" -C "$UNITY_PATH"
+          rm -f "$DL/Unity.tar.xz"
+          UNITY_BIN="$(find "$UNITY_PATH" -maxdepth 3 -type f -name Unity | head -n 1)"
+          if [ -z "$UNITY_BIN" ]; then
+            echo "::error::Unity binary not found after extracting the Editor tarball"
+            exit 1
+          fi
+          chmod +x "$UNITY_BIN"
+          EDITOR_DIR="$(dirname "$UNITY_BIN")"
+          ANDROID_PLAYER="$EDITOR_DIR/Data/PlaybackEngines/AndroidPlayer"
+          mkdir -p "$ANDROID_PLAYER"
+          echo "UNITY_BIN=$UNITY_BIN" >> "$GITHUB_ENV"
+          echo "ANDROID_PLAYER=$ANDROID_PLAYER" >> "$GITHUB_ENV"
+          echo "--- disk after Editor install ---"
+          df -h
+
+          # --- Android player module ---
+          # Officially a .pkg (xar) even for Linux editors; its Payload is a
+          # gzipped cpio whose root IS the AndroidPlayer directory.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libarchive-tools >/dev/null
+          fetch "$CDN/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$UNITY_VERSION.pkg" 674424830 "$DL/android.pkg"
+          echo "ad23da4a010c0fb973b78fded0528d2f  $DL/android.pkg" | md5sum -c -
+          mkdir -p "$DL/pkg"
+          bsdtar -xf "$DL/android.pkg" -C "$DL/pkg"
+          rm -f "$DL/android.pkg"
+          bsdtar -xf "$DL/pkg/Payload" -C "$ANDROID_PLAYER"
+          rm -rf "$DL/pkg"
+
+          SDK="$ANDROID_PLAYER/SDK"
+          NDK="$ANDROID_PLAYER/NDK"
+          JDK="$ANDROID_PLAYER/OpenJDK"
+          mkdir -p "$SDK/build-tools" "$SDK/platforms" "$SDK/cmdline-tools" "$NDK" "$JDK"
+
+          # --- OpenJDK 11.0.14.1+1 ---
+          fetch_unzip "https://download.unity3d.com/download_unity/open-jdk/open-jdk-linux-x64/jdk11.0.14.1-1_c17a2ae6fe1b4281fb613fed32027cf93e0251795387941bd8c1fcb6c74f9db4.zip" 121536013 jdk.zip
+          JDK_SRC="$(dirname "$(dirname "$(find "$DL/jdk.zip.x" -type f -path '*/bin/java' | head -n 1)")")"
+          move_contents "$JDK_SRC" "$JDK"
+          rm -rf "$DL/jdk.zip.x"
+
+          # --- Android SDK base tools (zip root holds tools/) ---
+          fetch_unzip "$GOOGLE/sdk-tools-linux-4333796.zip" 154582459 sdk-tools.zip
+          move_contents "$DL/sdk-tools.zip.x" "$SDK"
+          rm -rf "$DL/sdk-tools.zip.x"
+
+          # --- NDK r23b ---
+          fetch_unzip "$GOOGLE/android-ndk-r23b-linux.zip" 725122099 ndk.zip
+          NDK_SRC="$(dirname "$(find "$DL/ndk.zip.x" -maxdepth 3 -name source.properties | head -n 1)")"
+          move_contents "$NDK_SRC" "$NDK"
+          rm -rf "$DL/ndk.zip.x"
+
+          # --- Build-tools 34.0.0 (zip root folder is android-14) ---
+          fetch_unzip "$GOOGLE/build-tools_r34-linux.zip" 61224257 build-tools.zip
+          BT_SRC="$(find "$DL/build-tools.zip.x" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          move_contents "$BT_SRC" "$SDK/build-tools/34.0.0"
+          rm -rf "$DL/build-tools.zip.x"
+
+          # --- Platform-tools (zip root holds platform-tools/) ---
+          fetch_unzip "$GOOGLE/platform-tools_r32.0.0-linux.zip" 13544738 platform-tools.zip
+          move_contents "$DL/platform-tools.zip.x" "$SDK"
+          rm -rf "$DL/platform-tools.zip.x"
+
+          # --- SDK platforms 33 / 34 / 35 (zip roots are android-<api>/) ---
+          fetch_unzip "$GOOGLE/platform-33_r02.zip" 67334130 platform33.zip
+          move_contents "$DL/platform33.zip.x" "$SDK/platforms"
+          rm -rf "$DL/platform33.zip.x"
+          fetch_unzip "$GOOGLE/platform-34-ext7_r02.zip" 63180079 platform34.zip
+          move_contents "$DL/platform34.zip.x" "$SDK/platforms"
+          rm -rf "$DL/platform34.zip.x"
+          fetch_unzip "$GOOGLE/platform-35_r01.zip" 64281654 platform35.zip
+          move_contents "$DL/platform35.zip.x" "$SDK/platforms"
+          rm -rf "$DL/platform35.zip.x"
+
+          # --- Cmdline-tools 6.0 ---
+          fetch_unzip "$GOOGLE/commandlinetools-linux-8092744_latest.zip" 119650630 cmdline-tools.zip
+          move_contents "$DL/cmdline-tools.zip.x/cmdline-tools" "$SDK/cmdline-tools/6.0"
+          rm -rf "$DL/cmdline-tools.zip.x"
+
+          # --- SDK license acceptance files (standard public hashes, as
+          # produced by sdkmanager --licenses after accepting) ---
+          mkdir -p "$SDK/licenses"
+          printf '8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' > "$SDK/licenses/android-sdk-license"
+          printf '84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK/licenses/android-sdk-preview-license"
+
+          # --- Verify the installed layout Unity expects ---
+          for p in "$ANDROID_PLAYER/Tools" "$ANDROID_PLAYER/Variations" \
+                   "$SDK/platforms/android-34" "$SDK/build-tools/34.0.0" \
+                   "$SDK/platform-tools" "$NDK/source.properties" "$JDK/bin/java"; do
+            if [ ! -e "$p" ]; then
+              echo "::error::Expected installed path missing: $p"
+              exit 1
+            fi
+          done
+          echo "--- disk after full Unity install ---"
+          df -h
+          echo "Unity $UNITY_VERSION installed at $UNITY_BIN"
+
+      - name: Activate Unity Personal license
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           set -uo pipefail
-          LIC_HOME="$GITHUB_WORKSPACE/.unity-license-home"
-          mkdir -p "$LIC_HOME"
-          docker run --rm \
-            --entrypoint /bin/bash \
-            -e HOME=/unity-home \
-            -e UNITY_EMAIL \
-            -e UNITY_PASSWORD \
-            -v "$LIC_HOME:/unity-home" \
-            unityci/editor:ubuntu-2022.3.50f1-android-3 \
-            -c 'exec /opt/unity/Editor/Unity -batchmode -nographics -quit -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -logFile /unity-home/activation.log' \
+          mkdir -p "$GITHUB_WORKSPACE/ci-logs"
+          "$UNITY_BIN" -batchmode -nographics -quit \
+            -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" \
+            -logFile "$RUNNER_TEMP/activation.log" \
             || echo "Editor exited non-zero; checking for Unity_lic.ulf anyway"
-          if [ -f "$LIC_HOME/activation.log" ]; then
-            echo "--- activation log (license-related lines) ---"
-            grep -iE "licens|activat" "$LIC_HOME/activation.log" | grep -vi "password" | tail -30 || true
-            echo "--- end activation log excerpt ---"
+          if [ -f "$RUNNER_TEMP/activation.log" ]; then
+            grep -iE "licens|activat" "$RUNNER_TEMP/activation.log" | grep -vi "password" | tail -30 \
+              > "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt" || true
+            cat "$GITHUB_WORKSPACE/ci-logs/activation-license-lines.txt"
           fi
-          ULF="$LIC_HOME/.local/share/unity3d/Unity/Unity_lic.ulf"
+          ULF="$HOME/.local/share/unity3d/Unity/Unity_lic.ulf"
           if [ ! -s "$ULF" ]; then
-            echo "::error::Unity activation produced no Unity_lic.ulf - see activation log excerpt above"
+            echo "::error::Unity activation produced no Unity_lic.ulf - see log tail below"
+            tail -100 "$RUNNER_TEMP/activation.log" | grep -vi "password" || true
             exit 1
           fi
-          {
-            echo "UNITY_LICENSE<<UNITY_ULF_DELIMITER"
-            cat "$ULF"
-            echo
-            echo "UNITY_ULF_DELIMITER"
-          } >> "$GITHUB_ENV"
-          echo "Minted Unity_lic.ulf ($(stat -c%s "$ULF") bytes); exported as UNITY_LICENSE for the builder step."
+          echo "Unity Personal license activated (Unity_lic.ulf present, $(stat -c%s "$ULF") bytes)."
 
-      - name: Build with GameCI
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE || env.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
-        with:
-          unityVersion: 2022.3.50f1
-          targetPlatform: Android
-          androidAppBundle: false
-          # Release-signing path (only when the dispatch input is on);
-          # empty values = Unity debug signing.
-          androidKeystoreName: ${{ inputs.use_release_signing && 'jp-game.keystore' || '' }}
-          androidKeystoreBase64: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          androidKeystorePass: ${{ inputs.use_release_signing && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          androidKeyaliasName: ${{ inputs.use_release_signing && secrets.ANDROID_KEY_ALIAS || '' }}
-          androidKeyaliasPass: ${{ inputs.use_release_signing && secrets.ANDROID_KEY_PASSWORD || '' }}
+      - name: Build Android APK
+        run: |
+          set -uo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/ci-logs"
+          "$UNITY_BIN" -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -buildTarget Android \
+            -executeMethod JpGame.Editor.BuildScript.BuildAndroid \
+            -logFile "$RUNNER_TEMP/build.log"
+          BUILD_RC=$?
+          cp "$RUNNER_TEMP/build.log" "$GITHUB_WORKSPACE/ci-logs/build.log" || true
+          if [ ! -s build/Android/jp-game.apk ]; then
+            echo "::error::Build produced no APK (Editor exit code $BUILD_RC) - see log excerpts below"
+            grep -iE "error|exception|failed" "$RUNNER_TEMP/build.log" | tail -60 || true
+            exit 1
+          fi
+          ls -la build/Android/
+          echo "APK built: $(stat -c%s build/Android/jp-game.apk) bytes"
 
       - uses: actions/upload-artifact@v4
         with:
           name: jp-game-android
-          path: build/Android
+          path: build/Android/jp-game.apk
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jp-game-logs
+          path: ci-logs
+          if-no-files-found: ignore
