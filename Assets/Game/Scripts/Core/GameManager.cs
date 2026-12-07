@@ -26,7 +26,6 @@ namespace JpGame.Core
         public int Hp { get; private set; }
         public int Score { get; private set; }
 
-        [Header("Quest")]
         public QuestMode Mode { get; private set; } = QuestMode.Explore;
         public KanaEntry CurrentTarget { get; private set; }
         public bool HasTarget { get; private set; }
