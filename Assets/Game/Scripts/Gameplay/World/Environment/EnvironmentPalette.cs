@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -20,8 +21,16 @@ namespace JpGame.World
         {
             if (Cache.TryGetValue(name, out var mat)) return mat;
 
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            // The project ships the built-in pipeline: the URP package is
+            // in the manifest but no pipeline asset is assigned anywhere,
+            // so Standard is the deliberate shader here. Asking for
+            // URP/Lit first only relied on the fallback — and if both
+            // finds ever missed in a stripped build, new Material(null)
+            // threw with no explanation. Fail loud and named instead.
+            var shader = Shader.Find("Standard");
+            if (shader == null)
+                throw new InvalidOperationException(
+                    "EnvironmentPalette: 'Standard' shader not found in this build.");
             mat = new Material(shader) { name = name };
             // URP Lit uses _BaseColor; Standard uses _Color. Set both.
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
