@@ -29,22 +29,37 @@ namespace JpGame.World
         public static readonly Vector3 BossCenter = new Vector3(0f, 0f, 45f);
         public const float ZoneSize = 30f;
 
-        private void Awake()
-        {
-            Build();
-        }
+        private Transform _root;
 
-        public void Build()
+        /// <summary>
+        /// Stage 1 of the world build: island root, ground and main path.
+        /// The build is driven stage by stage from WorldBootstrap — there
+        /// is deliberately no Awake auto-build: a build fired from inside
+        /// AddComponent cannot be guarded or stage-logged by its caller,
+        /// which is exactly how a device-only failure used to die silently
+        /// and leave an empty skybox behind.
+        /// </summary>
+        public void BuildGround()
         {
             var root = new GameObject("Island");
             root.transform.SetParent(transform, false);
+            _root = root.transform;
+            MakeGround(_root);
+            MakePath(_root);
+        }
 
-            MakeGround(root.transform);
-            MakePath(root.transform);
+        /// <summary>Stage 2: the three row zones, their gates, the Boss area.</summary>
+        public void BuildZones()
+        {
             for (var row = 0; row < ZoneCenters.Length; row++)
-                MakeZone(root.transform, row);
-            MakeBossArea(root.transform);
-            EnvironmentBuilder.Build(root.transform);
+                MakeZone(_root, row);
+            MakeBossArea(_root);
+        }
+
+        /// <summary>Stage 3: the village environment on top of the zones.</summary>
+        public void BuildEnvironment()
+        {
+            EnvironmentBuilder.Build(_root);
         }
 
         private void MakeGround(Transform parent)
