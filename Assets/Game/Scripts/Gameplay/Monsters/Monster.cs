@@ -1,0 +1,126 @@
+using UnityEngine;
+using JpGame.Core;
+using JpGame.Gameplay;
+using JpGame.World;
+
+namespace JpGame.Monsters
+{
+    /// <summary>
+    /// A monster roaming its zone, carrying one kana (shown on a floating
+    /// label above it). Wander AI: picks random points inside its zone; when
+    /// the player comes close it approaches the player (but never leaves the
+    /// zone), so the player must hunt and tap it.
+    /// </summary>
+    public class Monster : MonoBehaviour, IDamageable
+    {
+        public KanaEntry Kana { get; private set; }
+        public bool IsAlive { get; private set; } = true;
+
+        public float wanderSpeed = 1.6f;
+        public float chaseSpeed = 3.0f;
+        public float aggroRange = 9f;
+
+        private WorldZone _zone;
+        private Transform _player;
+        private Vector3 _wanderTarget;
+        private TextMesh _label;
+        private System.Random _rng;
+
+        public void Init(KanaEntry kana, WorldZone zone, Transform player, System.Random rng)
+        {
+            Kana = kana;
+            _zone = zone;
+            _player = player;
+            _rng = rng;
+            _wanderTarget = transform.position;
+            MakeLabel();
+        }
+
+        private void MakeLabel()
+        {
+            var labelGo = new GameObject("KanaLabel");
+            labelGo.transform.SetParent(transform, false);
+            labelGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            _label = labelGo.AddComponent<TextMesh>();
+            _label.text = Kana.Glyph;
+            _label.fontSize = 64;
+            _label.characterSize = 0.35f;
+            _label.alignment = TextAlignment.Center;
+            _label.anchor = TextAnchor.MiddleCenter;
+            _label.color = Color.white;
+        }
+
+        private void Update()
+        {
+            if (!IsAlive) return;
+
+            // Label always faces the camera.
+            if (_label != null && Camera.main != null)
+                _label.transform.rotation = Camera.main.transform.rotation;
+
+            Vector3 destination;
+            float speed;
+            if (_player != null &&
+                Vector3.Distance(transform.position, _player.position) < aggroRange)
+            {
+                destination = _player.position;
+                speed = chaseSpeed;
+            }
+            else
+            {
+                if (Vector3.Distance(transform.position, _wanderTarget) < 0.6f && _zone != null)
+                    _wanderTarget = _zone.RandomPoint(_rng);
+                destination = _wanderTarget;
+                speed = wanderSpeed;
+            }
+
+            var next = Vector3.MoveTowards(transform.position, destination, speed * Time.deltaTime);
+            next.y = transform.position.y;
+            if (_zone == null || _zone.Contains(next) || _zone.IsBossArea)
+                transform.position = next;
+        }
+
+        /// <summary>
+        /// All weapon damage arrives here (IDamageable). The kana judgement
+        /// lives in GameManager.ResolveHit: a correct-kana hit kills (V1 —
+        /// weapon damage numbers are recorded for later Boss/HP scaling),
+        /// a wrong-kana hit deals no damage and the monster hops instead.
+        /// </summary>
+        public float LastDamageTaken { get; private set; }
+
+        public void TakeDamage(float amount, GameObject attacker)
+        {
+            if (!IsAlive) return;
+            LastDamageTaken = amount;
+
+            var gm = GameManager.Instance;
+            if (gm != null && !gm.ResolveHit(Kana))
+            {
+                OnSurvivedWrongHit();
+                return;
+            }
+            Die();
+        }
+
+        public void OnSurvivedWrongHit()
+        {
+            // Small hop so the player gets feedback that this was the wrong one.
+            transform.position += Vector3.up * 0.3f;
+        }
+
+        public void Die()
+        {
+            IsAlive = false;
+            gameObject.SetActive(false);
+        }
+
+        public void Respawn(Vector3 position, KanaEntry kana)
+        {
+            Kana = kana;
+            if (_label != null) _label.text = kana.Glyph;
+            transform.position = position;
+            IsAlive = true;
+            gameObject.SetActive(true);
+        }
+    }
+}
