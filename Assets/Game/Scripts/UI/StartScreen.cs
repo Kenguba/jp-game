@@ -16,6 +16,10 @@ namespace JpGame.UI
     public static class GameStartSettings
     {
         public static string StartingWeaponId;
+
+        /// <summary>Set by the in-world home button / end-of-run flow: the
+        /// Boot scene then skips the login page and lands on the home page.</summary>
+        public static bool ReturnToHome;
     }
 
     /// <summary>
@@ -103,13 +107,7 @@ namespace JpGame.UI
             // EventSystem (the loading screen has no buttons, so the
             // gap stayed invisible until these interactive pages).
             // Without one, no Button receives a touch on device.
-            if (EventSystem.current == null)
-            {
-                var esGo = new GameObject("EventSystem");
-                esGo.transform.SetParent(transform, false);
-                esGo.AddComponent<EventSystem>();
-                esGo.AddComponent<StandaloneInputModule>();
-            }
+            EnsureEventSystem();
 
             _loginPanel = BuildLoginPage(canvasGo.transform);
             _homePanel = BuildHomePage(canvasGo.transform);
@@ -464,6 +462,14 @@ namespace JpGame.UI
             if (anchorMin == anchorMax) rect.pivot = anchorMin;
             rect.anchoredPosition = anchoredPosition;
             rect.sizeDelta = size;
+        }
+
+        private static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null || FindObjectOfType<EventSystem>() != null) return;
+            var esGo = new GameObject("EventSystem");
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<StandaloneInputModule>();
         }
 
         private static void Stretch(RectTransform rect)

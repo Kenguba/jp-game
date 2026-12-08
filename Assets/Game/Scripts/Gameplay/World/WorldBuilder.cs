@@ -29,6 +29,8 @@ namespace JpGame.World
         public static readonly Vector3 BossCenter = new Vector3(0f, 0f, 45f);
         public const float ZoneSize = 30f;
 
+        public BossAreaTrigger BossTrigger { get; private set; }
+
         private Transform _root;
 
         /// <summary>
@@ -51,6 +53,7 @@ namespace JpGame.World
         /// <summary>Stage 2: the three row zones, their gates, the Boss area.</summary>
         public void BuildZones()
         {
+            if (_root == null) _root = transform;
             for (var row = 0; row < ZoneCenters.Length; row++)
                 MakeZone(_root, row);
             MakeBossArea(_root);
@@ -59,6 +62,7 @@ namespace JpGame.World
         /// <summary>Stage 3: the village environment on top of the zones.</summary>
         public void BuildEnvironment()
         {
+            if (_root == null) _root = transform;
             EnvironmentBuilder.Build(_root);
         }
 
@@ -69,7 +73,7 @@ namespace JpGame.World
             ground.transform.SetParent(parent, false);
             ground.transform.position = new Vector3(0f, -0.5f, 10f);
             ground.transform.localScale = new Vector3(110f, 1f, 100f);
-            Apply(ground, groundMaterial);
+            Apply(ground, groundMaterial != null ? groundMaterial : EnvironmentPalette.Grass);
         }
 
         private void MakePath(Transform parent)
@@ -79,7 +83,7 @@ namespace JpGame.World
             path.transform.SetParent(parent, false);
             path.transform.position = new Vector3(0f, 0.02f, 0f);
             path.transform.localScale = new Vector3(100f, 0.05f, 4f);
-            Apply(path, pathMaterial);
+            Apply(path, pathMaterial != null ? pathMaterial : EnvironmentPalette.DirtPath);
         }
 
         private void MakeZone(Transform parent, int row)
@@ -103,6 +107,7 @@ namespace JpGame.World
             var gate = gateGo.AddComponent<ZoneGate>();
             gate.leadsToRow = row;
             gate.gateVisual = gateGo;
+            Apply(gateGo, EnvironmentPalette.WoodDark);
         }
 
         private void MakeBossArea(Transform parent)
@@ -114,12 +119,19 @@ namespace JpGame.World
             zone.bounds = new Bounds(BossCenter + Vector3.up * 2f,
                 new Vector3(24f, 10f, 24f));
 
+            var trigger = bossGo.AddComponent<BoxCollider>();
+            trigger.isTrigger = true;
+            trigger.center = BossCenter + Vector3.up * 2f;
+            trigger.size = new Vector3(24f, 10f, 24f);
+            BossTrigger = bossGo.AddComponent<BossAreaTrigger>();
+            BossTrigger.bossZone = zone;
+
             var marker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             marker.name = "BossMarker";
             marker.transform.SetParent(parent, false);
             marker.transform.position = BossCenter + Vector3.up * 0.5f;
             marker.transform.localScale = new Vector3(4f, 0.5f, 4f);
-            Apply(marker, propMaterial);
+            Apply(marker, propMaterial != null ? propMaterial : EnvironmentPalette.Rock);
         }
 
         private static void Apply(GameObject go, Material material)

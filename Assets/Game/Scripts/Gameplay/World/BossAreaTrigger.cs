@@ -1,6 +1,7 @@
 using UnityEngine;
 using JpGame.Core;
 using JpGame.Monsters;
+using JpGame.UI;
 
 namespace JpGame.World
 {
@@ -23,7 +24,13 @@ namespace JpGame.World
         private void OnTriggerEnter(Collider other)
         {
             if (!other.CompareTag("Player")) return;
-            GameManager.Instance.EnterBossArea();
+            var gm = GameManager.Instance;
+            if (gm == null) return;
+            if (!gm.EnterBossArea())
+            {
+                UIManager.Instance?.ShowBossNotice("暂无错题，先去探索各区吧！");
+                return;
+            }
             if (spawner != null && bossZone != null)
                 spawner.SpawnBossPopulation(bossZone);
         }
@@ -31,7 +38,7 @@ namespace JpGame.World
         private void OnTriggerExit(Collider other)
         {
             if (!other.CompareTag("Player")) return;
-            GameManager.Instance.ExitBossArea();
+            GameManager.Instance?.ExitBossArea();
         }
     }
 }

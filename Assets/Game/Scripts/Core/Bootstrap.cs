@@ -49,7 +49,15 @@ namespace JpGame.Core
             _start = GetComponent<StartScreen>() ?? gameObject.AddComponent<StartScreen>();
             _start.OnStartGame += BeginWorldLoad;
             _loading.Hide();
-            _start.ShowLogin();
+            if (GameStartSettings.ReturnToHome)
+            {
+                GameStartSettings.ReturnToHome = false;
+                _start.ShowHome();
+            }
+            else
+            {
+                _start.ShowLogin();
+            }
         }
 
         private void BeginWorldLoad(string startingWeaponId)

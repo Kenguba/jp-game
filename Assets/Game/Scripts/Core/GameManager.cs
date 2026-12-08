@@ -35,6 +35,8 @@ namespace JpGame.Core
 
         /// <summary>Highest row whose zone gate is open (0 = あ zone).</summary>
         public int UnlockedRow { get; private set; }
+        public int ClearedInCurrentRow => _clearedThisRow.Count;
+        public int TotalInCurrentRow => KanaData.Row(UnlockedRow).Count;
 
         private readonly HashSet<string> _clearedThisRow = new HashSet<string>();
         private readonly System.Random _rng = new System.Random();
@@ -167,11 +169,12 @@ namespace JpGame.Core
             PickNextTarget();
         }
 
-        public void EnterBossArea()
+        public bool EnterBossArea()
         {
-            if (!Review.HasMistakes) return;
+            if (!Review.HasMistakes) return false;
             Mode = QuestMode.Boss;
             PickNextTarget();
+            return true;
         }
 
         public void ExitBossArea()

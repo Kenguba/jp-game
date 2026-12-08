@@ -1,5 +1,7 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using JpGame.Monsters;
+using JpGame.UI;
 using JpGame.Weapons;
 
 namespace JpGame.Player
@@ -38,6 +40,7 @@ namespace JpGame.Player
 
             if (Input.GetMouseButtonDown(0))
             {
+                if (UIManager.IsAnyModalOpen || IsPointerOverUI()) return;
                 _aimPoint = ComputeAimPoint(Input.mousePosition);
                 _pressing = true;
                 weaponController.AttackDown(_aimPoint);
@@ -52,6 +55,19 @@ namespace JpGame.Player
                 _pressing = false;
                 weaponController.AttackUp(_aimPoint);
             }
+        }
+
+        private static bool IsPointerOverUI()
+        {
+            var es = EventSystem.current;
+            if (es == null) return false;
+            if (Input.touchCount > 0)
+            {
+                for (var i = 0; i < Input.touchCount; i++)
+                    if (es.IsPointerOverGameObject(Input.GetTouch(i).fingerId)) return true;
+                return false;
+            }
+            return es.IsPointerOverGameObject();
         }
 
         private Vector3 ComputeAimPoint(Vector3 screenPosition)

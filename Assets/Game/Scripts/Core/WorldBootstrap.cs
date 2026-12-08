@@ -38,8 +38,8 @@ namespace JpGame.Core
             Destroy(playerGo.GetComponent<CapsuleCollider>());
             var controller = playerGo.AddComponent<CharacterController>();
             controller.height = 2f;
-            controller.center = Vector3.up;
-            playerGo.AddComponent<PlayerController>();
+            controller.center = Vector3.zero;
+            var playerController = playerGo.AddComponent<PlayerController>();
             var attack = playerGo.AddComponent<PlayerAttack>();
 
             // Weapons: inventory with the starter set, controller equips #1.
@@ -61,6 +61,7 @@ namespace JpGame.Core
             var cameraGo = new GameObject("MainCamera");
             cameraGo.tag = "MainCamera";
             var camera = cameraGo.AddComponent<Camera>();
+            cameraGo.AddComponent<AudioListener>();
             var follow = cameraGo.AddComponent<CameraFollow>();
             follow.target = playerGo.transform;
             cameraGo.transform.position = playerGo.transform.position + follow.offset;
@@ -72,29 +73,16 @@ namespace JpGame.Core
             systemsGo.AddComponent<GameManager>();
             var spawner = systemsGo.AddComponent<MonsterSpawner>();
             spawner.player = playerGo.transform;
+            if (builder.BossTrigger != null) builder.BossTrigger.spawner = spawner;
 
-            // HUD (texts are optional stubs; weapon UI binds here).
-            // The joystick and HUD buttons are interactive uGUI, and
-            // this scene gets a fresh EventSystem of its own (the Boot
-            // scene's does not survive the Single-mode scene load).
             EnsureEventSystem();
+
+            // HUD (code-built Canvas; weapon bar & joystick bind here)
             var ui = systemsGo.AddComponent<UIManager>();
             ui.BindWeapons(weaponController);
+            if (ui.Joystick != null) playerController.joystick = ui.Joystick;
 
             Debug.Log("[WorldBootstrap] jp-game world built: island, 3 zones, boss area, weapons ready.");
-        }
-
-        /// <summary>
-        /// Creates the scene's EventSystem (+ StandaloneInputModule)
-        /// if none exists. Nothing else in the project creates one, and
-        /// without it uGUI controls receive no input on device.
-        /// </summary>
-        private static void EnsureEventSystem()
-        {
-            if (EventSystem.current != null) return;
-            var esGo = new GameObject("EventSystem");
-            esGo.AddComponent<EventSystem>();
-            esGo.AddComponent<StandaloneInputModule>();
         }
 
         private static void Stage(string name, Action action)
@@ -108,6 +96,19 @@ namespace JpGame.Core
             {
                 Debug.LogException(e);
             }
+        }
+
+        /// <summary>
+        /// Creates the scene's EventSystem (+ StandaloneInputModule)
+        /// if none exists. Nothing else in the project creates one, and
+        /// without it uGUI controls receive no input on device.
+        /// </summary>
+        private static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null || FindObjectOfType<EventSystem>() != null) return;
+            var esGo = new GameObject("EventSystem");
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<StandaloneInputModule>();
         }
 
         /// <summary>

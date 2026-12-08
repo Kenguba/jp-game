@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace JpGame.World
 {
@@ -17,20 +18,26 @@ namespace JpGame.World
         private static readonly Dictionary<string, Material> Cache =
             new Dictionary<string, Material>();
 
+        private static Shader ResolveShader()
+        {
+            if (GraphicsSettings.currentRenderPipeline != null)
+            {
+                var urp = Shader.Find("Universal Render Pipeline/Lit");
+                if (urp != null) return urp;
+            }
+            return Shader.Find("Standard")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Unlit/Color");
+        }
+
         private static Material Get(string name, Color color, Color emission = default)
         {
-            if (Cache.TryGetValue(name, out var mat)) return mat;
+            if (Cache.TryGetValue(name, out var mat) && mat != null) return mat;
 
-            // The project ships the built-in pipeline: the URP package is
-            // in the manifest but no pipeline asset is assigned anywhere,
-            // so Standard is the deliberate shader here. Asking for
-            // URP/Lit first only relied on the fallback — and if both
-            // finds ever missed in a stripped build, new Material(null)
-            // threw with no explanation. Fail loud and named instead.
-            var shader = Shader.Find("Standard");
+            var shader = ResolveShader();
             if (shader == null)
                 throw new InvalidOperationException(
-                    "EnvironmentPalette: 'Standard' shader not found in this build.");
+                    "EnvironmentPalette: no usable shader found in this build.");
             mat = new Material(shader) { name = name };
             // URP Lit uses _BaseColor; Standard uses _Color. Set both.
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
@@ -44,6 +51,7 @@ namespace JpGame.World
             return mat;
         }
 
+        public static Material Grass    => Get("Grass",    new Color(0.36f, 0.58f, 0.28f));
         public static Material Plaster  => Get("Plaster",  new Color(0.93f, 0.90f, 0.84f));
         public static Material Wood     => Get("Wood",     new Color(0.55f, 0.38f, 0.24f));
         public static Material WoodDark => Get("WoodDark", new Color(0.36f, 0.24f, 0.15f));
