@@ -43,6 +43,18 @@ namespace JpGame.UI
         private static readonly Color LockedColor = new Color(0.15f, 0.15f, 0.17f, 0.92f);
         private static readonly Color GreyText = new Color(0.62f, 0.64f, 0.68f, 1f);
         private static readonly Color DangerColor = new Color(0.92f, 0.32f, 0.32f, 1f);
+        private static readonly Color GunAccentColor = new Color(1.00f, 0.62f, 0.18f, 1f);
+        private static readonly Color MeleeAccentColor = new Color(0.96f, 0.34f, 0.30f, 1f);
+        private static readonly Color BowAccentColor = new Color(0.30f, 0.88f, 0.56f, 1f);
+        private static readonly Color DashAccentColor = new Color(0.24f, 0.72f, 1.00f, 0.96f);
+        private static readonly Color SkillAccentColor = new Color(0.72f, 0.52f, 1.00f, 0.96f);
+        private static readonly Color SwapAccentColor = new Color(0.32f, 0.82f, 0.56f, 0.96f);
+        private static readonly Color DiscCoreDark = new Color(0.06f, 0.09f, 0.14f, 0.76f);
+
+        private enum HudIconKind
+        {
+            FireGun, AttackMelee, AttackBow, Dash, Skill, SwapWeapon
+        }
 
         [Header("HUD")]
         public Text targetRomajiText;
@@ -65,13 +77,13 @@ namespace JpGame.UI
         private PlayerAttack _attack;
         private SkillController _skills;
         private MapView _map;
-        private CameraFollow _cameraFollow;
+        private CameraDragZone _cameraDragZone;
         private Transform _playerTransform;
         private GameObject _devPanel;
-        private Image _attackIcon;
-        private RectTransform _knobArrow;
-        private Image _knobArrowImage;
         private GameObject _crosshair;
+        private Image _attackIconImage;
+        private Image _attackRimImage;
+        private Image _attackHaloImage;
         private Image _skillCooldownImage;
         private Text _skillCooldownText;
         private Text _skillNameText;
@@ -87,6 +99,16 @@ namespace JpGame.UI
         private float _noticeTimer;
         private string _lastWeaponStatus;
         private bool _anyModalOpen;
+
+        // Runtime-owned procedural HUD sprites (disposed in OnDestroy)
+        private readonly List<Object> _ownedAssets = new List<Object>();
+        private Sprite _discSprite;
+        private Sprite _joystickBaseSprite;
+        private Sprite _joystickArcSprite;
+        private Sprite _joystickKnobSprite;
+        private Sprite _buttonGlowSprite;
+        private Sprite _buttonDiscSprite;
+        private readonly Dictionary<HudIconKind, Sprite> _hudIcons = new Dictionary<HudIconKind, Sprite>();
 
         [Header("Panels")]
         public GameObject mainMenuPanel;
@@ -136,6 +158,12 @@ namespace JpGame.UI
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            for (var i = 0; i < _ownedAssets.Count; i++)
+            {
+                if (_ownedAssets[i] != null) Destroy(_ownedAssets[i]);
+            }
+            _ownedAssets.Clear();
+            _hudIcons.Clear();
         }
 
         private void Start()
@@ -157,22 +185,6 @@ namespace JpGame.UI
             }
 
             RefreshCooldowns();
-            RefreshKnobArrow();
-        }
-
-        /// <summary>The joystick knob's chevron points along the stick
-        /// and fades in with its magnitude — direction feel at a glance.</summary>
-        private void RefreshKnobArrow()
-        {
-            if (_knobArrow == null || _knobArrowImage == null || Joystick == null) return;
-            var dir = Joystick.Direction;
-            var mag = dir.magnitude;
-            var color = _knobArrowImage.color;
-            color.a = Mathf.Clamp01(mag * 1.5f - 0.25f) * 0.95f;
-            _knobArrowImage.color = color;
-            if (mag > 0.05f)
-                _knobArrow.localRotation = Quaternion.Euler(
-                    0f, 0f, -Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg);
         }
 
         private void RefreshCooldowns()
@@ -336,20 +348,24 @@ namespace JpGame.UI
                 weaponNameText.text = definition.displayName;
             // Tactical-shooter dressing (00007R): the centre crosshair
             // is shown only while a firearm is equipped.
-            if (_crosshair != null)
-                _crosshair.SetActive(definition != null &&
-                    definition.archetype == WeaponArchetype.Gun);
-            // The attack button wears the equipped archetype's icon:
-            // crosshair for the gun (Peace Elite fire-button language),
-            // arrow for the bow, sword for everything else.
-            if (_attackIcon != null && definition != null)
-                _attackIcon.sprite = definition.archetype == WeaponArchetype.Gun
-                    ? GunIcon
-                    : definition.archetype == WeaponArchetype.Bow ? BowIcon : SwordIcon;
+            var isGun = definition != null && definition.archetype == WeaponArchetype.Gun;
+            if (_crosshair != null) _crosshair.SetActive(isGun);
+
+            if (definition == null) return;
+            var kind = isGun ? HudIconKind.FireGun
+                : definition.archetype == WeaponArchetype.Bow ? HudIconKind.AttackBow
+                : HudIconKind.AttackMelee;
+            var accent = isGun ? GunAccentColor
+                : definition.archetype == WeaponArchetype.Bow ? BowAccentColor
+                : MeleeAccentColor;
+            if (_attackIconImage != null && _hudIcons.TryGetValue(kind, out var iconSprite))
+                _attackIconImage.sprite = iconSprite;
+            if (_attackRimImage != null) _attackRimImage.color = accent;
+            if (_attackHaloImage != null)
+                _attackHaloImage.color = new Color(accent.r, accent.g, accent.b, 0.36f);
         }
 
-        /// <summary>A minimal centre crosshair (two thin bars + dot),
-        /// built once and toggled by ShowWeapon.</summary>
+        /// <summary>Peacekeeper/CS:GO open-centre four-tick crosshair + center dot.</summary>
         private void BuildCrosshair(Transform parent)
         {
             var root = new GameObject("Crosshair");
@@ -357,23 +373,27 @@ namespace JpGame.UI
             var rootRect = root.AddComponent<RectTransform>();
             rootRect.anchorMin = new Vector2(0.5f, 0.5f);
             rootRect.anchorMax = new Vector2(0.5f, 0.5f);
-            rootRect.sizeDelta = new Vector2(48f, 48f);
+            rootRect.sizeDelta = new Vector2(52f, 52f);
 
-            var color = new Color(1f, 1f, 1f, 0.85f);
-            var h = MakeImage(root.transform, "CrossH", color);
-            Place(h.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(48f, 3f));
-            var v = MakeImage(root.transform, "CrossV", color);
-            Place(v.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(3f, 48f));
-            var dot = MakeImage(root.transform, "CrossDot", color);
-            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(5f, 5f));
-            foreach (var image in root.GetComponentsInChildren<Image>())
-                image.raycastTarget = false;
+            var color = new Color(1f, 1f, 1f, 0.92f);
+            AddCrosshairTick(root.transform, "CrossLeft", new Vector2(-14f, 0f), new Vector2(14f, 3f), color);
+            AddCrosshairTick(root.transform, "CrossRight", new Vector2(14f, 0f), new Vector2(14f, 3f), color);
+            AddCrosshairTick(root.transform, "CrossTop", new Vector2(0f, 14f), new Vector2(3f, 14f), color);
+            AddCrosshairTick(root.transform, "CrossBottom", new Vector2(0f, -14f), new Vector2(3f, 14f), color);
+            AddCrosshairTick(root.transform, "CrossDot", Vector2.zero, new Vector2(4f, 4f), color);
 
             _crosshair = root;
             _crosshair.SetActive(false);
+        }
+
+        private static void AddCrosshairTick(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
+        {
+            var tick = MakeImage(parent, name, color);
+            tick.raycastTarget = false;
+            Place(tick.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, size);
+            var sh = tick.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.72f);
+            sh.effectDistance = new Vector2(1f, -1f);
         }
 
         private void ShowWeaponStatus(string status)
@@ -413,18 +433,11 @@ namespace JpGame.UI
             _map?.Bind(player);
         }
 
-        /// <summary>Wires the right-half drag surface to the follow
-        /// camera's orbit control.</summary>
-        public void BindCamera(CameraFollow follow)
+        /// <summary>Wires the right-side multi-touch drag zone to the orbit camera.</summary>
+        public void BindCamera(CameraFollow cameraFollow)
         {
             EnsureBuilt();
-            _cameraFollow = follow;
-        }
-
-        /// <summary>One camera-drag step from the drag surface.</summary>
-        internal void ApplyCameraDrag(Vector2 delta)
-        {
-            if (_cameraFollow != null) _cameraFollow.DragRotate(delta.x, delta.y);
+            _cameraDragZone?.Bind(cameraFollow);
         }
 
         private void OnAttackButtonDown() => _attack?.PressAttack();
@@ -459,6 +472,7 @@ namespace JpGame.UI
         private void EnsureBuilt()
         {
             if (_canvas != null) return;
+            BuildHudSprites();
 
             var canvasGo = new GameObject("HudCanvas");
             canvasGo.transform.SetParent(transform, false);
@@ -476,11 +490,9 @@ namespace JpGame.UI
             _safeAreaRoot = safeGo.AddComponent<RectTransform>();
             ApplySafeArea();
 
-            // The camera-drag surface goes in FIRST so every control
-            // built afterwards sits above it: drags that start on a
-            // button are captured by the button, drags on empty
-            // right-half screen rotate the camera.
-            BuildCameraDragSurface(_safeAreaRoot);
+            // Right-side camera drag zone goes in FIRST so every HUD card,
+            // button & minimap built afterwards sits above it.
+            BuildCameraDragZone(_safeAreaRoot);
             BuildTopLeftStats(_safeAreaRoot);
             BuildTopCenterTarget(_safeAreaRoot);
             BuildTopRightHome(_safeAreaRoot);
@@ -491,27 +503,6 @@ namespace JpGame.UI
             BuildNoticeBar(_safeAreaRoot);
             BuildModals(canvasGo.transform);
             BuildDevPanel(canvasGo.transform);
-        }
-
-        /// <summary>
-        /// Invisible right-half touch layer for camera drags (00008R).
-        /// Alpha 0 still raycasts, so empty-area drags land here while
-        /// buttons above it keep their own touches — multi-touch with
-        /// the joystick is just two pointer ids on two targets.
-        /// </summary>
-        private void BuildCameraDragSurface(Transform parent)
-        {
-            var go = new GameObject("CameraDragSurface");
-            go.transform.SetParent(parent, false);
-            var image = go.AddComponent<Image>();
-            image.color = new Color(1f, 1f, 1f, 0f);
-            var rect = image.rectTransform;
-            rect.anchorMin = new Vector2(0.45f, 0f);
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            var surface = go.AddComponent<CameraDragSurface>();
-            surface.manager = this;
         }
 
         private void ApplySafeArea()
@@ -566,6 +557,7 @@ namespace JpGame.UI
             Place(replaySoundButton.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
                 new Vector2(-20f, 0f), new Vector2(124f, 84f));
             replaySoundButton.onClick.AddListener(() => GameManager.Instance?.ReplayPronunciation());
+            replaySoundButton.gameObject.AddComponent<DragBlocker>();
 
             var banner = MakeImage(parent, "BossReviewBanner", CardColor);
             Place(banner.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
@@ -583,6 +575,7 @@ namespace JpGame.UI
             Place(returnHomeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-28f, -24f), new Vector2(132f, 60f));
             returnHomeButton.onClick.AddListener(OnReturnHomeButton);
+            returnHomeButton.gameObject.AddComponent<DragBlocker>();
 
             // Development mode (00008R): every level and map is directly
             // selectable — this entry opens the destination panel. It
@@ -595,6 +588,7 @@ namespace JpGame.UI
             {
                 if (_devPanel != null) _devPanel.SetActive(true);
             });
+            devButton.gameObject.AddComponent<DragBlocker>();
         }
 
         /// <summary>
@@ -660,68 +654,66 @@ namespace JpGame.UI
 
         private void BuildJoystick(Transform parent)
         {
-            // Floating joystick: an invisible touch zone over the screen's
-            // lower-left; the base disc materialises under the thumb.
-            // 00008R skin: layered translucent discs — a soft under-glow,
-            // a rim-lit ring for the base, and a highlighted knob with a
-            // direction chevron (Wild Rift / Honor of Kings language).
+            // Floating WR/HoK layered wheel joystick covering the left touch zone
             var zone = MakeImage(parent, "JoystickZone", new Color(1f, 1f, 1f, 0f));
             var zoneRect = zone.rectTransform;
             zoneRect.anchorMin = new Vector2(0f, 0f);
-            zoneRect.anchorMax = new Vector2(0.45f, 0.62f);
+            zoneRect.anchorMax = new Vector2(0.48f, 0.72f);
             zoneRect.pivot = new Vector2(0f, 0f);
             zoneRect.offsetMin = Vector2.zero;
             zoneRect.offsetMax = Vector2.zero;
 
-            var baseImg = MakeImage(zone.transform, "JoystickBase", new Color(0.1f, 0.14f, 0.2f, 0.4f));
-            baseImg.sprite = DiscSprite;
+            var baseImg = MakeImage(zone.transform, "JoystickBase", Color.white);
+            baseImg.sprite = _joystickBaseSprite;
             baseImg.raycastTarget = false;
             Place(baseImg.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(190f, 190f), new Vector2(240f, 240f));
+                new Vector2(196f, 196f), new Vector2(248f, 248f));
             baseImg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            var visualGroup = baseImg.gameObject.AddComponent<CanvasGroup>();
+            visualGroup.blocksRaycasts = false;
 
-            var ring = MakeImage(baseImg.transform, "BaseRing", new Color(0.75f, 0.85f, 1f, 0.85f));
-            ring.sprite = RingSprite;
-            ring.raycastTarget = false;
-            Stretch(ring.rectTransform);
+            var arcImg = MakeImage(baseImg.transform, "DirectionArc", Color.white);
+            arcImg.sprite = _joystickArcSprite;
+            arcImg.raycastTarget = false;
+            Stretch(arcImg.rectTransform);
+            arcImg.gameObject.SetActive(false);
 
-            var knobImg = MakeImage(baseImg.transform, "Knob", new Color(0.92f, 0.96f, 1f, 0.95f));
-            knobImg.sprite = KnobSprite;
+            var knobImg = MakeImage(baseImg.transform, "Knob", Color.white);
+            knobImg.sprite = _joystickKnobSprite;
             knobImg.raycastTarget = false;
-            knobImg.rectTransform.sizeDelta = new Vector2(96f, 96f);
-
-            var arrowHolder = new GameObject("KnobArrow");
-            arrowHolder.transform.SetParent(knobImg.transform, false);
-            _knobArrow = arrowHolder.AddComponent<RectTransform>();
-            _knobArrow.anchorMin = _knobArrow.anchorMax = new Vector2(0.5f, 0.5f);
-            _knobArrow.pivot = new Vector2(0.5f, 0.5f);
-            _knobArrow.sizeDelta = new Vector2(96f, 96f);
-            _knobArrowImage = MakeImage(arrowHolder.transform, "Chevron",
-                new Color(0.2f, 0.35f, 0.55f, 0f));
-            _knobArrowImage.sprite = ChevronSprite;
-            _knobArrowImage.raycastTarget = false;
-            Place(_knobArrowImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 26f), new Vector2(34f, 24f));
+            knobImg.rectTransform.sizeDelta = new Vector2(104f, 104f);
 
             var joy = zone.gameObject.AddComponent<VirtualJoystick>();
             joy.baseRect = baseImg.rectTransform;
             joy.knobRect = knobImg.rectTransform;
-            joy.radius = 110f;
+            joy.directionIndicator = arcImg.rectTransform;
+            joy.visualGroup = visualGroup;
+            joy.idleAlpha = 0.70f;
+            joy.radius = 104f;
             Joystick = joy;
         }
 
+        private void BuildCameraDragZone(Transform parent)
+        {
+            var zone = MakeImage(parent, "CameraDragZone", Color.clear);
+            var rect = zone.rectTransform;
+            rect.anchorMin = new Vector2(0.48f, 0f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            _cameraDragZone = zone.gameObject.AddComponent<CameraDragZone>();
+        }
+
         /// <summary>
-        /// The MOBA fan cluster (bottom-right): one large attack button
-        /// with the dash, weapon-skill and weapon-switch buttons arcing
-        /// up-left of it, all thumb-sized and semi-transparent with press
-        /// feedback. Skill/dash carry a radial cooldown sweep + seconds.
-        /// The weapon name/status card floats above the fan.
+        /// WR / Honor of Kings / Peacekeeper layered circular fan cluster (bottom-right):
+        /// glowing multi-ring discs + crisp SDF vector icons + circular cooldown sweeps.
         /// </summary>
         private void BuildActionCluster(Transform parent)
         {
             var card = MakeImage(parent, "WeaponCard", CardColor);
+            card.raycastTarget = false;
             Place(card.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-28f, 348f), new Vector2(300f, 84f));
+                new Vector2(-28f, 360f), new Vector2(300f, 84f));
 
             weaponNameText = MakeText(card.transform, "WeaponName", "武器", 30, TextAnchor.MiddleLeft);
             Place(weaponNameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -732,95 +724,111 @@ namespace JpGame.UI
             Place(weaponStatusText.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(18f, 10f), new Vector2(264f, 34f));
 
-            var attack = MakeFanButton(parent, "AttackButton", null, SwordIcon, 168f,
-                new Vector2(-40f, 40f), new Color(0.85f, 0.3f, 0.3f, 0.78f),
-                out _, out _, out _attackIcon);
+            var attack = MakeFanButton(parent, "AttackButton", "", _hudIcons[HudIconKind.AttackMelee],
+                176f, new Vector2(-42f, 40f), MeleeAccentColor, 86f, 0f,
+                out _attackHaloImage, out _attackRimImage, out _attackIconImage,
+                out _, out _);
             attack.onDown.AddListener(OnAttackButtonDown);
             attack.onUp.AddListener(OnAttackButtonUp);
 
-            var dash = MakeFanButton(parent, "DashButton", "疾风", DashIcon, 104f,
-                new Vector2(-238f, 44f), new Color(0.25f, 0.55f, 0.85f, 0.72f),
-                out _dashCooldownImage, out _dashCooldownText, out _);
+            var dash = MakeFanButton(parent, "DashButton", "", _hudIcons[HudIconKind.Dash],
+                112f, new Vector2(-244f, 46f), DashAccentColor, 56f, 0f,
+                out _, out _, out _,
+                out _dashCooldownImage, out _dashCooldownText);
             dash.onDown.AddListener(OnDashButtonDown);
 
-            var skill = MakeFanButton(parent, "SkillButton", "技能", SkillIcon, 118f,
-                new Vector2(-196f, 168f), new Color(0.55f, 0.4f, 0.85f, 0.72f),
-                out _skillCooldownImage, out _skillCooldownText, out _);
+            var skill = MakeFanButton(parent, "SkillButton", "技能", _hudIcons[HudIconKind.Skill],
+                124f, new Vector2(-202f, 174f), SkillAccentColor, 54f, 10f,
+                out _, out _, out _,
+                out _skillCooldownImage, out _skillCooldownText);
             skill.onDown.AddListener(OnSkillButtonDown);
-            _skillNameText = skill.GetComponentInChildren<Text>();
+            _skillNameText = skill.transform.Find("Label")?.GetComponent<Text>();
 
-            nextWeaponButton = MakeButton(parent, "NextWeaponButton", "换武器",
-                new Vector2(88f, 88f), new Color(0.16f, 0.35f, 0.22f, 0.72f), 22);
-            Place(nextWeaponButton.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-84f, 252f), new Vector2(88f, 88f));
-            // Round MOBA skin for the switch button too: disc + swap
-            // icon, no text block (the Button wiring stays untouched).
-            var switchImage = nextWeaponButton.GetComponent<Image>();
-            if (switchImage != null) switchImage.sprite = DiscSprite;
-            var switchLabel = nextWeaponButton.GetComponentInChildren<Text>();
-            if (switchLabel != null) switchLabel.gameObject.SetActive(false);
-            var switchIcon = MakeImage(nextWeaponButton.transform, "SwitchIcon", Color.white);
-            switchIcon.sprite = SwitchIcon;
-            switchIcon.raycastTarget = false;
-            Place(switchIcon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(52f, 52f));
+            // Circular WR/HoK weapon swap button (icon-only, drag-blocked so drags don't rotate camera)
+            var swapGo = new GameObject("NextWeaponButton");
+            swapGo.transform.SetParent(parent, false);
+            var swapHit = swapGo.AddComponent<Image>();
+            swapHit.sprite = _discSprite;
+            swapHit.color = DiscCoreDark;
+            var swapRect = swapHit.rectTransform;
+            swapRect.anchorMin = swapRect.anchorMax = new Vector2(1f, 0f);
+            swapRect.pivot = new Vector2(1f, 0f);
+            swapRect.anchoredPosition = new Vector2(-76f, 248f);
+            swapRect.sizeDelta = new Vector2(96f, 96f);
+
+            var swapGlow = MakeImage(swapGo.transform, "Glow", new Color(SwapAccentColor.r, SwapAccentColor.g, SwapAccentColor.b, 0.30f));
+            swapGlow.sprite = _buttonGlowSprite;
+            swapGlow.raycastTarget = false;
+            swapGlow.rectTransform.sizeDelta = new Vector2(124f, 124f);
+
+            var swapDisc = MakeImage(swapGo.transform, "Rim", SwapAccentColor);
+            swapDisc.sprite = _buttonDiscSprite;
+            swapDisc.raycastTarget = false;
+            Stretch(swapDisc.rectTransform);
+
+            var swapIcon = MakeImage(swapGo.transform, "Icon", Color.white);
+            swapIcon.sprite = _hudIcons[HudIconKind.SwapWeapon];
+            swapIcon.raycastTarget = false;
+            swapIcon.rectTransform.sizeDelta = new Vector2(52f, 52f);
+
+            nextWeaponButton = swapGo.AddComponent<Button>();
+            nextWeaponButton.targetGraphic = swapHit;
+            swapGo.AddComponent<DragBlocker>();
         }
 
-        /// <summary>
-        /// Builds one round fan button (00008R skin): a layered disc —
-        /// tinted body, rim-light ring, real iconography instead of a
-        /// lone text character, and a small caption along the bottom —
-        /// with a radial cooldown sweep overlay and a seconds label
-        /// (both raycast-transparent). Layout/size come from the caller
-        /// and are unchanged from the square-button era.
-        /// </summary>
-        private PressButton MakeFanButton(Transform parent, string name, string label,
-            Sprite icon, float size, Vector2 position, Color color,
-            out Image cooldownImage, out Text cooldownText, out Image iconImage)
+        /// <summary>Builds one WR/HoK layered circular action button with outer glow,
+        /// bevelled rim, real SDF vector icon, and circular radial cooldown sweep.</summary>
+        private PressButton MakeFanButton(Transform parent, string name, string subLabel, Sprite iconSprite,
+            float size, Vector2 position, Color accentColor, float iconSize, float iconOffsetY,
+            out Image haloImage, out Image rimImage, out Image iconImage,
+            out Image cooldownImage, out Text cooldownText)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            var image = go.AddComponent<Image>();
-            image.sprite = DiscSprite;
-            image.color = color;
-            var rect = image.rectTransform;
+            var core = go.AddComponent<Image>();
+            core.sprite = _discSprite;
+            core.color = DiscCoreDark;
+            var rect = core.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(1f, 0f);
             rect.anchoredPosition = position;
             rect.sizeDelta = new Vector2(size, size);
 
+            haloImage = MakeImage(go.transform, "Halo", new Color(accentColor.r, accentColor.g, accentColor.b, 0.34f));
+            haloImage.sprite = _buttonGlowSprite;
+            haloImage.raycastTarget = false;
+            haloImage.rectTransform.sizeDelta = new Vector2(size * 1.28f, size * 1.28f);
+
+            rimImage = MakeImage(go.transform, "RimDisc", accentColor);
+            rimImage.sprite = _buttonDiscSprite;
+            rimImage.raycastTarget = false;
+            Stretch(rimImage.rectTransform);
+
+            iconImage = MakeImage(go.transform, "Icon", Color.white);
+            iconImage.sprite = iconSprite;
+            iconImage.raycastTarget = false;
+            iconImage.rectTransform.anchoredPosition = new Vector2(0f, iconOffsetY);
+            iconImage.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+
             var press = go.AddComponent<PressButton>();
             press.feedbackTarget = rect;
 
-            var rim = MakeImage(go.transform, "Rim", new Color(1f, 1f, 1f, 0.5f));
-            rim.sprite = RingSprite;
-            rim.raycastTarget = false;
-            Stretch(rim.rectTransform);
-
-            iconImage = MakeImage(go.transform, "Icon", Color.white);
-            iconImage.sprite = icon;
-            iconImage.raycastTarget = false;
-            var iconSize = size * 0.52f;
-            Place(iconImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                label == null ? Vector2.zero : new Vector2(0f, size * 0.09f),
-                new Vector2(iconSize, iconSize));
-
-            if (label != null)
+            if (!string.IsNullOrEmpty(subLabel))
             {
-                var labelText = MakeText(go.transform, "Label", label, 21,
-                    TextAnchor.MiddleCenter);
-                var lrt = labelText.rectTransform;
-                lrt.anchorMin = new Vector2(0.08f, 0.06f);
-                lrt.anchorMax = new Vector2(0.92f, 0.34f);
-                lrt.offsetMin = Vector2.zero;
-                lrt.offsetMax = Vector2.zero;
+                var labelText = MakeText(go.transform, "Label", subLabel, 19, TextAnchor.MiddleCenter);
+                labelText.fontStyle = FontStyle.Bold;
+                labelText.rectTransform.anchoredPosition = new Vector2(0f, -size * 0.27f);
+                labelText.rectTransform.sizeDelta = new Vector2(size * 0.92f, 26f);
+                var sh = labelText.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                sh.effectDistance = new Vector2(1f, -1f);
             }
 
             var cdGo = new GameObject("CooldownSweep");
             cdGo.transform.SetParent(go.transform, false);
             cooldownImage = cdGo.AddComponent<Image>();
-            cooldownImage.sprite = DiscSprite;
-            cooldownImage.color = new Color(0f, 0f, 0f, 0.55f);
+            cooldownImage.sprite = _discSprite;
+            cooldownImage.color = new Color(0f, 0f, 0f, 0.62f);
             cooldownImage.type = Image.Type.Filled;
             cooldownImage.fillMethod = Image.FillMethod.Radial360;
             cooldownImage.fillOrigin = (int)Image.Origin360.Top;
@@ -829,8 +837,8 @@ namespace JpGame.UI
             cooldownImage.raycastTarget = false;
             Stretch(cooldownImage.rectTransform);
 
-            cooldownText = MakeText(go.transform, "CooldownText", "", 34,
-                TextAnchor.MiddleCenter);
+            cooldownText = MakeText(go.transform, "CooldownText", "", 34, TextAnchor.MiddleCenter);
+            cooldownText.fontStyle = FontStyle.Bold;
             cooldownText.color = SelectedColor;
             Stretch(cooldownText.rectTransform);
             return press;
@@ -896,153 +904,6 @@ namespace JpGame.UI
             return overlay.gameObject;
         }
 
-        // ---- procedural button sprites (00008R skin) -------------------
-        // Every HUD disc and icon is drawn once into a texture at first
-        // use: layered translucent discs with a rim light, and white
-        // glyph icons the buttons tint — no image assets in the APK.
-
-        private delegate Color PixelShader(float x, float y);
-
-        private static Sprite _discSprite;
-        private static Sprite _ringSprite;
-        private static Sprite _knobSprite;
-        private static Sprite _chevronSprite;
-        private static Sprite _swordIcon;
-        private static Sprite _bowIcon;
-        private static Sprite _gunIcon;
-        private static Sprite _dashIcon;
-        private static Sprite _skillIcon;
-        private static Sprite _switchIcon;
-
-        private static Sprite DiscSprite => _discSprite ??= MakeSprite(256, (x, y) =>
-        {
-            var r = Mathf.Sqrt(x * x + y * y);
-            if (r >= 1f) return Color.clear;
-            var v = 0.8f + 0.14f * (1f - r) + 0.08f * y;
-            if (r > 0.88f) v += 0.4f * (1f - Mathf.Abs(r - 0.95f) / 0.07f);
-            var a = 1f - Mathf.SmoothStep(0.985f, 1f, r);
-            return new Color(v, v, v, a);
-        });
-
-        private static Sprite RingSprite => _ringSprite ??= MakeSprite(256, (x, y) =>
-        {
-            var r = Mathf.Sqrt(x * x + y * y);
-            if (r >= 1f || r < 0.58f) return Color.clear;
-            var band = 1f - Mathf.Abs(r - 0.93f) / 0.35f;
-            var a = (0.18f + 0.82f * Mathf.Clamp01(band)) *
-                    (1f - Mathf.SmoothStep(0.97f, 1f, r));
-            return new Color(1f, 1f, 1f, a);
-        });
-
-        private static Sprite KnobSprite => _knobSprite ??= MakeSprite(128, (x, y) =>
-        {
-            var r = Mathf.Sqrt(x * x + y * y);
-            if (r >= 1f) return Color.clear;
-            var v = 0.82f + 0.22f * (y * 0.5f + 0.5f) - 0.12f * r;
-            if (r > 0.86f) v += 0.3f * (1f - Mathf.Abs(r - 0.94f) / 0.08f);
-            var a = 1f - Mathf.SmoothStep(0.985f, 1f, r);
-            return new Color(v, v, v, a);
-        });
-
-        private static Sprite ChevronSprite => _chevronSprite ??= MakeSprite(128, (x, y) =>
-            Glyph(Mathf.Min(
-                SegDist(x, y, -0.45f, -0.3f, 0f, 0.38f),
-                SegDist(x, y, 0f, 0.38f, 0.45f, -0.3f)), 0.17f));
-
-        private static Sprite SwordIcon => _swordIcon ??= MakeSprite(128, (x, y) =>
-            Max(
-                Max(Glyph(SegDist(x, y, -0.12f, -0.12f, 0.52f, 0.52f), 0.1f),
-                    Glyph(SegDist(x, y, -0.32f, 0.06f, 0.06f, -0.32f), 0.085f)),
-                Max(Glyph(SegDist(x, y, -0.12f, -0.12f, -0.4f, -0.4f), 0.08f),
-                    Glyph(Mathf.Sqrt((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f)), 0.1f))));
-
-        private static Sprite BowIcon => _bowIcon ??= MakeSprite(128, (x, y) =>
-            Max(
-                Max(Glyph(SegDist(x, y, 0f, -0.55f, 0f, 0.34f), 0.075f),
-                    Glyph(SegDist(x, y, 0f, 0.62f, -0.24f, 0.26f), 0.09f)),
-                Max(Glyph(SegDist(x, y, 0f, 0.62f, 0.24f, 0.26f), 0.09f),
-                    Max(Glyph(SegDist(x, y, 0f, -0.32f, -0.22f, -0.58f), 0.08f),
-                        Glyph(SegDist(x, y, 0f, -0.32f, 0.22f, -0.58f), 0.08f)))));
-
-        private static Sprite GunIcon => _gunIcon ??= MakeSprite(128, (x, y) =>
-        {
-            var r = Mathf.Sqrt(x * x + y * y);
-            var ring = Glyph(Mathf.Abs(r - 0.5f), 0.075f);
-            var ticks = Max(
-                Max(Glyph(SegDist(x, y, 0f, 0.64f, 0f, 0.88f), 0.075f),
-                    Glyph(SegDist(x, y, 0f, -0.64f, 0f, -0.88f), 0.075f)),
-                Max(Glyph(SegDist(x, y, 0.64f, 0f, 0.88f, 0f), 0.075f),
-                    Glyph(SegDist(x, y, -0.64f, 0f, -0.88f, 0f), 0.075f)));
-            var dot = Glyph(r, 0.09f);
-            return Max(ring, Max(ticks, dot));
-        });
-
-        private static Sprite DashIcon => _dashIcon ??= MakeSprite(128, (x, y) =>
-            Max(
-                Max(Glyph(SegDist(x, y, -0.58f, -0.4f, -0.14f, 0f), 0.12f),
-                    Glyph(SegDist(x, y, -0.14f, 0f, -0.58f, 0.4f), 0.12f)),
-                Max(Glyph(SegDist(x, y, -0.12f, -0.4f, 0.32f, 0f), 0.12f),
-                    Glyph(SegDist(x, y, 0.32f, 0f, -0.12f, 0.4f), 0.12f))));
-
-        private static Sprite SkillIcon => _skillIcon ??= MakeSprite(128, (x, y) =>
-        {
-            var star = Mathf.Pow(Mathf.Abs(x), 0.55f) + Mathf.Pow(Mathf.Abs(y), 0.55f);
-            var a = 1f - Mathf.SmoothStep(0.68f, 0.78f, star);
-            var r = Mathf.Sqrt(x * x + y * y);
-            return Max(new Color(1f, 1f, 1f, a), Glyph(r, 0.12f));
-        });
-
-        private static Sprite SwitchIcon => _switchIcon ??= MakeSprite(128, (x, y) =>
-        {
-            var r = Mathf.Sqrt(x * x + y * y);
-            var angle = Mathf.Atan2(y, x) * Mathf.Rad2Deg;
-            if (angle < 0f) angle += 360f;
-            var onArc = (angle > 25f && angle < 155f) || (angle > 205f && angle < 335f);
-            var arc = onArc ? Glyph(Mathf.Abs(r - 0.55f), 0.1f) : Color.clear;
-            var headA = Glyph(Mathf.Sqrt(
-                (x - -0.5f) * (x - -0.5f) + (y - 0.24f) * (y - 0.24f)), 0.14f);
-            var headB = Glyph(Mathf.Sqrt(
-                (x - 0.5f) * (x - 0.5f) + (y + 0.24f) * (y + 0.24f)), 0.14f);
-            return Max(arc, Max(headA, headB));
-        });
-
-        private static Sprite MakeSprite(int size, PixelShader shader)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
-            for (var py = 0; py < size; py++)
-            for (var px = 0; px < size; px++)
-            {
-                var x = (px + 0.5f) / size * 2f - 1f;
-                var y = (py + 0.5f) / size * 2f - 1f;
-                pixels[py * size + px] = shader(x, y);
-            }
-            tex.SetPixels(pixels);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0f, 0f, size, size),
-                new Vector2(0.5f, 0.5f));
-        }
-
-        /// <summary>Distance from a point to a segment (icon drawing).</summary>
-        private static float SegDist(float px, float py, float ax, float ay, float bx, float by)
-        {
-            var dx = bx - ax;
-            var dy = by - ay;
-            var t = Mathf.Clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy));
-            var cx = ax + dx * t;
-            var cy = ay + dy * t;
-            return Mathf.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
-        }
-
-        /// <summary>A soft white glyph from a distance field.</summary>
-        private static Color Glyph(float distance, float thickness)
-        {
-            var a = 1f - Mathf.SmoothStep(thickness - 0.035f, thickness + 0.035f, distance);
-            return new Color(1f, 1f, 1f, a);
-        }
-
-        private static Color Max(Color a, Color b) => a.a >= b.a ? a : b;
-
         private static Image MakeImage(Transform parent, string name, Color color)
         {
             var go = new GameObject(name);
@@ -1067,6 +928,8 @@ namespace JpGame.UI
             label.color = Color.white;
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.raycastTarget = false;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
             var rect = label.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -1102,6 +965,349 @@ namespace JpGame.UI
             rect.sizeDelta = size;
         }
 
+        // Procedural HUD sprites & SDF vector icons (0 extra disk assets) ---
+
+        private Sprite TrackSprite(Texture2D tex)
+        {
+            _ownedAssets.Add(tex);
+            var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
+            _ownedAssets.Add(sp);
+            return sp;
+        }
+
+        private void BuildHudSprites()
+        {
+            _discSprite = TrackSprite(CreateCircleTexture(64));
+            _buttonGlowSprite = TrackSprite(CreateGlowTexture(128));
+            _joystickBaseSprite = TrackSprite(CreateJoystickBaseTexture(256));
+            _joystickArcSprite = TrackSprite(CreateJoystickArcTexture(256));
+            _joystickKnobSprite = TrackSprite(CreateJoystickKnobTexture(128));
+            _buttonDiscSprite = TrackSprite(CreateActionDiscTexture(192));
+
+            foreach (HudIconKind kind in System.Enum.GetValues(typeof(HudIconKind)))
+                _hudIcons[kind] = TrackSprite(CreateHudIconTexture(kind, 96));
+        }
+
+        private static Texture2D MakeTex(int w, int h) =>
+            new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+        private static Texture2D CreateCircleTexture(int d)
+        {
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            var aa = 2.4f / d;
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var a = Mathf.Clamp01((1f - Mathf.Sqrt(nx * nx + ny * ny)) / aa);
+                    px[y * d + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateGlowTexture(int d)
+        {
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    var a = Mathf.Pow(Mathf.Clamp01(1f - dist), 2.1f);
+                    px[y * d + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateJoystickBaseTexture(int d)
+        {
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            var aa = 2.6f / d;
+            var cyanRim = new Color(0.26f, 0.84f, 1.00f, 0.88f);
+            var goldTick = new Color(0.95f, 0.82f, 0.52f, 0.86f);
+            var innerRing = new Color(1f, 1f, 1f, 0.24f);
+
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var r = Mathf.Sqrt(nx * nx + ny * ny);
+                    var c = Color.clear;
+
+                    var body = Mathf.Clamp01((0.97f - r) / aa);
+                    if (body > 0.001f)
+                    {
+                        var shade = Mathf.Lerp(0.30f, 0.44f, r);
+                        c = new Color(0.05f, 0.09f, 0.14f, shade * body);
+                    }
+
+                    var mid = RingAlpha(r, 0.60f, 0.625f, aa);
+                    if (mid > 0.001f) c = AlphaOver(c, new Color(innerRing.r, innerRing.g, innerRing.b, innerRing.a * mid));
+
+                    var outer = RingAlpha(r, 0.91f, 0.965f, aa);
+                    if (outer > 0.001f) c = AlphaOver(c, new Color(cyanRim.r, cyanRim.g, cyanRim.b, cyanRim.a * outer));
+
+                    // 4 subtle cardinal directional ticks
+                    var tick = Mathf.Min(
+                        Mathf.Min(Mathf.Max(Mathf.Abs(nx) - 0.035f, Mathf.Abs(Mathf.Abs(ny) - 0.80f) - 0.055f),
+                                  Mathf.Max(Mathf.Abs(ny) - 0.035f, Mathf.Abs(Mathf.Abs(nx) - 0.80f) - 0.055f)),
+                        1f);
+                    var tickA = Mathf.Clamp01(-tick / aa);
+                    if (tickA > 0.001f) c = AlphaOver(c, new Color(goldTick.r, goldTick.g, goldTick.b, goldTick.a * tickA));
+
+                    px[y * d + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateJoystickArcTexture(int d)
+        {
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            var aa = 2.6f / d;
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var r = Mathf.Sqrt(nx * nx + ny * ny);
+                    var ang = Mathf.Atan2(ny, nx) - Mathf.PI * 0.5f;
+                    while (ang > Mathf.PI) ang -= Mathf.PI * 2f;
+                    while (ang < -Mathf.PI) ang += Mathf.PI * 2f;
+                    var arcSpan = Mathf.Clamp01(1f - Mathf.Abs(ang) / 0.82f);
+                    var ring = RingAlpha(r, 0.85f, 0.97f, aa);
+                    var a = Mathf.Pow(arcSpan, 1.3f) * ring * 0.92f;
+                    px[y * d + x] = new Color(0.28f, 0.88f, 1.00f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateJoystickKnobTexture(int d)
+        {
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            var aa = 3.0f / d;
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var r = Mathf.Sqrt(nx * nx + ny * ny);
+                    var c = Color.clear;
+                    var cov = Mathf.Clamp01((0.96f - r) / aa);
+                    if (cov > 0.001f)
+                    {
+                        var spec = Mathf.Clamp01(1f - Mathf.Sqrt((nx + 0.18f) * (nx + 0.18f) + (ny - 0.24f) * (ny - 0.24f)));
+                        var baseCol = Color.Lerp(new Color(0.16f, 0.36f, 0.56f, 0.94f),
+                            new Color(0.42f, 0.86f, 1.00f, 0.98f), spec * 0.72f);
+                        baseCol.a *= cov;
+                        c = baseCol;
+                    }
+                    var rim = RingAlpha(r, 0.85f, 0.95f, aa);
+                    if (rim > 0.001f) c = AlphaOver(c, new Color(0.95f, 0.85f, 0.58f, 0.92f * rim));
+                    px[y * d + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateActionDiscTexture(int d)
+        {
+            // White outer & inner bevel rings so Image.color tints the accent cleanly
+            var tex = MakeTex(d, d);
+            var px = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+            var aa = 2.6f / d;
+            for (var y = 0; y < d; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < d; x++)
+                {
+                    var nx = (x - half) / half;
+                    var r = Mathf.Sqrt(nx * nx + ny * ny);
+                    var outer = RingAlpha(r, 0.895f, 0.98f, aa);
+                    var inner = RingAlpha(r, 0.78f, 0.82f, aa) * 0.45f;
+                    var sheen = r < 0.88f ? Mathf.Pow(Mathf.Clamp01((ny + 0.3f) * 0.75f), 2.0f) * 0.16f : 0f;
+                    var a = Mathf.Clamp01(outer + inner + sheen);
+                    px[y * d + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateHudIconTexture(HudIconKind kind, int s)
+        {
+            var tex = MakeTex(s, s);
+            var px = new Color[s * s];
+            var aa = 2.4f / s;
+            for (var py = 0; py < s; py++)
+            {
+                var ny = (py / (float)(s - 1)) * 2f - 1f;
+                for (var pxX = 0; pxX < s; pxX++)
+                {
+                    var nx = (pxX / (float)(s - 1)) * 2f - 1f;
+                    px[py * s + pxX] = SampleHudIconPixel(kind, new Vector2(nx, ny), aa);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Color SampleHudIconPixel(HudIconKind kind, Vector2 p, float aa)
+        {
+            switch (kind)
+            {
+                case HudIconKind.FireGun:
+                {
+                    // Peacekeeper tactical crosshair ring + 4 ticks + slanted bullet silhouette
+                    var ring = Mathf.Abs(p.magnitude - 0.62f) - 0.055f;
+                    var t1 = SdSegment(p, new Vector2(-0.78f, 0f), new Vector2(-0.46f, 0f)) - 0.055f;
+                    var t2 = SdSegment(p, new Vector2(0.46f, 0f), new Vector2(0.78f, 0f)) - 0.055f;
+                    var t3 = SdSegment(p, new Vector2(0f, -0.78f), new Vector2(0f, -0.46f)) - 0.055f;
+                    var t4 = SdSegment(p, new Vector2(0f, 0.46f), new Vector2(0f, 0.78f)) - 0.055f;
+                    var dReticle = Mathf.Min(ring, Mathf.Min(Mathf.Min(t1, t2), Mathf.Min(t3, t4)));
+
+                    // Diagonal bullet centered
+                    var q = Rotate(p, -0.7854f);
+                    var casing = SdRoundedBox(q - new Vector2(-0.14f, 0f), new Vector2(0.24f, 0.12f), 0.03f);
+                    var tip = Mathf.Max(q.x - 0.36f, Mathf.Abs(q.y) - 0.12f * Mathf.Clamp01((0.36f - q.x) / 0.28f));
+                    var dBullet = q.x > 0.06f ? tip : casing;
+
+                    var c = new Color(1f, 0.92f, 0.72f, SmoothAlpha(dReticle, aa));
+                    var bulA = SmoothAlpha(dBullet, aa);
+                    if (bulA > 0.001f) c = AlphaOver(c, new Color(1f, 0.72f, 0.24f, bulA));
+                    return c;
+                }
+                case HudIconKind.AttackMelee:
+                {
+                    var blade = SdSegment(p, new Vector2(-0.56f, -0.56f), new Vector2(0.58f, 0.58f)) - 0.10f;
+                    var guard = SdSegment(p, new Vector2(-0.44f, -0.02f), new Vector2(-0.02f, -0.44f)) - 0.07f;
+                    var slash = Mathf.Abs(p.magnitude - 0.68f) - 0.05f;
+                    var slashCut = p.x + p.y > 0.15f ? slash : 1f;
+                    var d = Mathf.Min(Mathf.Min(blade, guard), slashCut);
+                    return new Color(1f, 0.95f, 0.85f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.AttackBow:
+                {
+                    var arc = Mathf.Abs((p - new Vector2(-0.22f, 0f)).magnitude - 0.64f) - 0.065f;
+                    var bow = p.x > -0.22f ? arc : 1f;
+                    var str = SdSegment(p, new Vector2(-0.22f, 0.64f), new Vector2(-0.22f, -0.64f)) - 0.035f;
+                    var shaft = SdSegment(p, new Vector2(-0.54f, 0f), new Vector2(0.66f, 0f)) - 0.055f;
+                    var head1 = SdSegment(p, new Vector2(0.68f, 0f), new Vector2(0.42f, 0.20f)) - 0.05f;
+                    var head2 = SdSegment(p, new Vector2(0.68f, 0f), new Vector2(0.42f, -0.20f)) - 0.05f;
+                    var d = Mathf.Min(Mathf.Min(bow, str), Mathf.Min(shaft, Mathf.Min(head1, head2)));
+                    return new Color(0.92f, 1f, 0.94f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.Dash:
+                {
+                    var w1 = SdSegment(p, new Vector2(-0.58f, 0.34f), new Vector2(0.48f, 0.34f)) - 0.085f;
+                    var w2 = SdSegment(p, new Vector2(-0.32f, 0.00f), new Vector2(0.66f, 0.00f)) - 0.095f;
+                    var w3 = SdSegment(p, new Vector2(-0.58f, -0.34f), new Vector2(0.38f, -0.34f)) - 0.085f;
+                    var tip1 = SdSegment(p, new Vector2(0.66f, 0f), new Vector2(0.32f, 0.28f)) - 0.075f;
+                    var tip2 = SdSegment(p, new Vector2(0.66f, 0f), new Vector2(0.32f, -0.28f)) - 0.075f;
+                    var d = Mathf.Min(Mathf.Min(w1, w2), Mathf.Min(w3, Mathf.Min(tip1, tip2)));
+                    return new Color(0.84f, 0.96f, 1f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.Skill:
+                {
+                    var ang = Mathf.Atan2(p.y, p.x);
+                    var starR = 0.28f + 0.42f * Mathf.Pow(Mathf.Abs(Mathf.Cos(ang * 2f)), 3f);
+                    var dStar = p.magnitude - starR;
+                    var dRing = Mathf.Abs(p.magnitude - 0.62f) - 0.045f;
+                    var d = Mathf.Min(dStar, dRing);
+                    return new Color(0.96f, 0.88f, 1f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.SwapWeapon:
+                {
+                    var ring = Mathf.Abs(p.magnitude - 0.56f) - 0.08f;
+                    var gap = Mathf.Abs(p.y) > 0.18f ? ring : 1f;
+                    var a1 = SdSegment(p, new Vector2(0.56f, 0.18f), new Vector2(0.34f, 0.38f)) - 0.065f;
+                    var a2 = SdSegment(p, new Vector2(0.56f, 0.18f), new Vector2(0.76f, 0.38f)) - 0.065f;
+                    var b1 = SdSegment(p, new Vector2(-0.56f, -0.18f), new Vector2(-0.34f, -0.38f)) - 0.065f;
+                    var b2 = SdSegment(p, new Vector2(-0.56f, -0.18f), new Vector2(-0.76f, -0.38f)) - 0.065f;
+                    var d = Mathf.Min(gap, Mathf.Min(Mathf.Min(a1, a2), Mathf.Min(b1, b2)));
+                    return new Color(0.92f, 1f, 0.92f, SmoothAlpha(d, aa));
+                }
+                default:
+                    return Color.clear;
+            }
+        }
+
+        private static float SmoothAlpha(float sd, float aa) => Mathf.Clamp01(0.5f - sd / aa);
+
+        private static float RingAlpha(float r, float rMin, float rMax, float aa) =>
+            Mathf.Clamp01((r - rMin) / aa) * Mathf.Clamp01((rMax - r) / aa);
+
+        private static Vector2 Rotate(Vector2 p, float rad)
+        {
+            var c = Mathf.Cos(rad);
+            var s = Mathf.Sin(rad);
+            return new Vector2(p.x * c - p.y * s, p.x * s + p.y * c);
+        }
+
+        private static float SdRoundedBox(Vector2 p, Vector2 b, float r)
+        {
+            var q = new Vector2(Mathf.Abs(p.x) - b.x + r, Mathf.Abs(p.y) - b.y + r);
+            return Mathf.Min(Mathf.Max(q.x, q.y), 0f) +
+                   new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude - r;
+        }
+
+        private static float SdSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var pa = p - a;
+            var ba = b - a;
+            var h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(1e-6f, Vector2.Dot(ba, ba)));
+            return (pa - ba * h).magnitude;
+        }
+
+        private static Color AlphaOver(Color dst, Color src)
+        {
+            var outA = src.a + dst.a * (1f - src.a);
+            if (outA <= 1e-5f) return Color.clear;
+            var r = (src.r * src.a + dst.r * dst.a * (1f - src.a)) / outA;
+            var g = (src.g * src.a + dst.g * dst.a * (1f - src.a)) / outA;
+            var b = (src.b * src.a + dst.b * dst.a * (1f - src.a)) / outA;
+            return new Color(r, g, b, outA);
+        }
+
         private static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;
@@ -1115,10 +1321,11 @@ namespace JpGame.UI
     /// Press-and-hold button for the fan cluster: exposes pointer
     /// down/up as UnityEvents (Button only reports clicks, which is too
     /// late for a bow draw) and shrinks its target slightly while
-    /// pressed as tactile feedback.
+    /// pressed as tactile feedback. Implements IDragHandler so drags
+    /// starting on a button never bubble into CameraDragZone.
     /// </summary>
     public class PressButton : MonoBehaviour, IPointerDownHandler,
-        IPointerUpHandler, IPointerExitHandler
+        IDragHandler, IPointerUpHandler, IPointerExitHandler
     {
         public RectTransform feedbackTarget;
         public UnityEvent onDown = new UnityEvent();
@@ -1132,6 +1339,8 @@ namespace JpGame.UI
             SetScale(0.92f);
             onDown.Invoke();
         }
+
+        public void OnDrag(PointerEventData eventData) { }
 
         public void OnPointerUp(PointerEventData eventData)
         {
@@ -1156,36 +1365,60 @@ namespace JpGame.UI
         }
     }
 
-    /// <summary>
-    /// Right-half camera-drag surface (00008R): forwards its own
-    /// pointer's drag deltas to the follow camera through UIManager.
-    /// The EventSystem routes a drag to whatever received the
-    /// pointer-down, so drags that start on a button never reach this
-    /// surface, button drags never leak into camera movement, and this
-    /// pointer and the joystick's pointer work simultaneously.
-    /// </summary>
-    public class CameraDragSurface : MonoBehaviour, IPointerDownHandler,
-        IDragHandler, IPointerUpHandler
+    /// <summary>Consumes drag events on non-PressButton right-side UI controls
+    /// so finger slides starting on buttons never leak into CameraDragZone.</summary>
+    public class DragBlocker : MonoBehaviour, IDragHandler
     {
-        public UIManager manager;
+        public void OnDrag(PointerEventData eventData) { }
+    }
 
+    /// <summary>Right-half screen drag zone for Peacekeeper-style multi-touch
+    /// camera orbit. Placed below all right-side buttons in sibling order so
+    /// touches on buttons never trigger camera rotation.</summary>
+    public class CameraDragZone : MonoBehaviour, IPointerDownHandler,
+        IDragHandler, IPointerUpHandler, IEndDragHandler
+    {
+        private CameraFollow _camera;
         private int _activePointer = -1;
+
+        public void Bind(CameraFollow cameraFollow) => _camera = cameraFollow;
+
+        private void OnDisable() => ReleasePointer();
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) ReleasePointer();
+        }
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (_activePointer == -1) _activePointer = eventData.pointerId;
+            if (_camera == null || UIManager.IsAnyModalOpen || _activePointer != -1) return;
+            _activePointer = eventData.pointerId;
+            _camera.SetDragging(true);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (eventData.pointerId != _activePointer) return;
-            if (UIManager.IsAnyModalOpen) return;
-            if (manager != null) manager.ApplyCameraDrag(eventData.delta);
+            if (_camera == null || UIManager.IsAnyModalOpen || eventData.pointerId != _activePointer) return;
+            _camera.RotateBy(eventData.delta);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (eventData.pointerId == _activePointer) _activePointer = -1;
+            if (eventData.pointerId != _activePointer) return;
+            ReleasePointer();
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId != _activePointer) return;
+            ReleasePointer();
+        }
+
+        private void ReleasePointer()
+        {
+            _activePointer = -1;
+            if (_camera != null) _camera.SetDragging(false);
         }
     }
 }

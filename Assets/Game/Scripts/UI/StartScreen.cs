@@ -23,19 +23,20 @@ namespace JpGame.UI
     }
 
     /// <summary>
-    /// Front-end LOGIN and HOME screens modelled on the Wild Rift v6.3
-    /// layout references (ref-wr-login / ref-wr-home), backed by the
-    /// real-time FrontEndBackdrop (art-login-dusk / art-home-day).
+    /// v4 Front-end LOGIN and HOME screens matched 1:1 to the approved v4
+    /// previews, backed by the real-time FrontEndBackdrop (art-login-dusk-v4 /
+    /// art-home-day-v4) and procedural anti-aliased SDF vector sprites.
     ///
-    /// Preserves the public contract consumed by Bootstrap, WorldBootstrap
-    /// and UIManager (OnStartGame, ShowLogin, ShowHome, Hide, GameStartSettings).
+    /// Preserves all public contracts consumed by Bootstrap, WorldBootstrap
+    /// and UIManager (OnStartGame, ShowLogin, ShowHome, Hide,
+    /// SetHomeBackdropEnabled, GameStartSettings).
     /// </summary>
     public class StartScreen : MonoBehaviour
     {
         /// <summary>Raised by the home page's start button, with the chosen starting weapon id.</summary>
         public event Action<string> OnStartGame;
 
-        // ---- single-point visual specs ----------------------------------------
+        // ---- single-point visual specs (1920x1080 reference) ------------------
 
         private static readonly Vector2 RefResolution = new Vector2(1920f, 1080f);
         private static readonly string[] PreferredOsFonts =
@@ -50,37 +51,38 @@ namespace JpGame.UI
             "Arial",
         };
 
-        private static readonly Color GoldPrimary = new Color(0.84f, 0.72f, 0.44f, 1f);
-        private static readonly Color GoldBright = new Color(0.96f, 0.85f, 0.56f, 1f);
-        private static readonly Color GoldHairline = new Color(0.84f, 0.72f, 0.44f, 0.65f);
-        private static readonly Color CyanGlow = new Color(0.14f, 0.78f, 0.96f, 1f);
-        private static readonly Color CyanCore = new Color(0.08f, 0.48f, 0.74f, 0.96f);
-        private static readonly Color DarkPanel = new Color(0.05f, 0.08f, 0.13f, 0.82f);
-        private static readonly Color DarkBar = new Color(0.04f, 0.07f, 0.12f, 0.90f);
-        private static readonly Color LoginBtnTop = new Color(0.06f, 0.08f, 0.11f, 0.80f);
-        private static readonly Color LoginBtnBottom = new Color(0.09f, 0.16f, 0.25f, 0.84f);
+        private static readonly Color WordmarkTop = new Color(224f / 255f, 222f / 255f, 212f / 255f, 1f);
+        private static readonly Color WordmarkSub = new Color(232f / 255f, 220f / 255f, 184f / 255f, 1f);
+        private static readonly Color GoldPrimary = new Color(214f / 255f, 186f / 255f, 124f / 255f, 1f);
+        private static readonly Color GoldIcon = new Color(226f / 255f, 198f / 255f, 132f / 255f, 0.98f);
+        private static readonly Color GoldNavIcon = new Color(232f / 255f, 214f / 255f, 172f / 255f, 0.98f);
+        private static readonly Color GoldBright = new Color(244f / 255f, 226f / 255f, 174f / 255f, 1f);
+        private static readonly Color GoldHairline = new Color(172f / 255f, 148f / 255f, 98f / 255f, 0.88f);
+        private static readonly Color CyanGlow = new Color(56f / 255f, 226f / 255f, 255f / 255f, 1f);
+        private static readonly Color DarkBar = new Color(11f / 255f, 19f / 255f, 30f / 255f, 0.90f);
+        private static readonly Color BannerBg = new Color(14f / 255f, 22f / 255f, 34f / 255f, 0.92f);
         private static readonly Color ModalOverlay = new Color(0f, 0f, 0f, 0.66f);
         private static readonly Color ModalCard = new Color(0.07f, 0.10f, 0.16f, 0.96f);
         private static readonly Color OwnedColor = new Color(0.14f, 0.34f, 0.24f, 1f);
         private static readonly Color SelectedColor = new Color(0.92f, 0.74f, 0.28f, 1f);
         private static readonly Color LockedColor = new Color(0.14f, 0.16f, 0.20f, 0.92f);
-        private static readonly Color TextPrimary = new Color(0.97f, 0.97f, 0.98f, 1f);
-        private static readonly Color TextMuted = new Color(0.72f, 0.76f, 0.82f, 0.92f);
+        private static readonly Color TextPrimary = new Color(248f / 255f, 250f / 255f, 1f, 1f);
+        private static readonly Color TextIce = new Color(234f / 255f, 244f / 255f, 252f / 255f, 0.97f);
+        private static readonly Color TextMuted = new Color(148f / 255f, 160f / 255f, 172f / 255f, 0.88f);
         private static readonly Color TextDark = new Color(0.08f, 0.09f, 0.10f, 1f);
         private static readonly Color HairlineSoft = new Color(1f, 1f, 1f, 0.12f);
 
-        private const float BottomBarHeight = 104f;
+        private const float BottomBarHeight = 108f;
         private const float ToastDuration = 1.8f;
 
-        private static readonly (string Glyph, string Label, bool HasDot, bool OpensBackpack)[] HomeNavItems =
+        private enum IconKind
         {
-            ("商", "商城", false, false),
-            ("藏", "藏品", false, false),
-            ("战", "备战", false, false),
-            ("榜", "排行", false, false),
-            ("包", "背包", false, true),
-            ("任", "任务", true, false),
-        };
+            Globe, Wrench,
+            Gear, Mail, Clipboard, Chat, Friends,
+            Diamond, Core, Plus,
+            EventChest, ModeDiamond,
+            NavShop, NavCollection, NavLoadout, NavRank, NavBag, NavMission
+        }
 
         // ---- runtime state ----------------------------------------------------
 
@@ -96,27 +98,36 @@ namespace JpGame.UI
         private Text _toastText;
         private float _toastTimer;
 
-        private Image _playGlowRing;
+        private Image _playHaloImg;
+        private RectTransform _playRippleA;
+        private RectTransform _playRippleB;
         private Text _statusNetText;
-        private Text _modeSubText;
+        private RectTransform _batteryFillRect;
         private Text _selectedText;
         private string _selectedWeaponId = WeaponCatalog.StarterWeaponIds[0];
+        private bool _homeBackdropEnabled = true;
         private readonly Dictionary<string, Button> _weaponButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, Text> _weaponSubTexts = new Dictionary<string, Text>();
 
-        // Procedural UI assets (disposed in OnDestroy)
+        // Runtime-owned procedural assets (disposed in OnDestroy)
         private Font _uiFont;
         private bool _ownsUiFont;
-        private Texture2D _circleTex;
+        private readonly List<UnityEngine.Object> _ownedAssets = new List<UnityEngine.Object>();
+        private readonly Dictionary<IconKind, Sprite> _icons = new Dictionary<IconKind, Sprite>();
+
         private Sprite _circleSprite;
-        private Texture2D _ringTex;
         private Sprite _ringSprite;
-        private Texture2D _glowTex;
         private Sprite _glowSprite;
-        private Texture2D _topScrimTex;
         private Sprite _topScrimSprite;
-        private Texture2D _bottomScrimTex;
         private Sprite _bottomScrimSprite;
+        private Sprite _bannerFadeSprite;
+        private Sprite _scifiBtnPrimarySprite;
+        private Sprite _scifiBtnGlassSprite;
+        private Sprite _shieldSprite;
+        private Sprite _modePillSprite;
+        private Sprite _playFrameSprite;
+        private Sprite _playCoreSprite;
+        private Sprite _playCausticSprite;
 
         // ---- public flow ------------------------------------------------------
 
@@ -156,6 +167,7 @@ namespace JpGame.UI
         /// </summary>
         public void SetHomeBackdropEnabled(bool enabled)
         {
+            _homeBackdropEnabled = enabled;
             if (_backdrop != null) _backdrop.SetHomeBackdropEnabled(enabled);
         }
 
@@ -171,14 +183,31 @@ namespace JpGame.UI
                 if (_toastTimer <= 0f && _toastObj != null) _toastObj.SetActive(false);
             }
 
-            if (_homePanel != null && _homePanel.activeSelf && _playGlowRing != null)
+            if (_homePanel != null && _homePanel.activeSelf)
             {
-                var pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.4f);
-                var c = CyanGlow;
-                c.a = Mathf.Lerp(0.32f, 0.72f, pulse);
-                _playGlowRing.color = c;
-                var scale = Mathf.Lerp(0.98f, 1.07f, pulse);
-                _playGlowRing.rectTransform.localScale = new Vector3(scale, scale, 1f);
+                var t = Time.unscaledTime;
+                if (_playHaloImg != null)
+                {
+                    var pulse = 0.5f + 0.5f * Mathf.Sin(t * 2.1f);
+                    var c = new Color(60f / 255f, 185f / 255f, 235f / 255f, Mathf.Lerp(0.24f, 0.42f, pulse));
+                    _playHaloImg.color = c;
+                    var s = Mathf.Lerp(0.98f, 1.04f, pulse);
+                    _playHaloImg.rectTransform.localScale = new Vector3(s, s, 1f);
+                }
+
+                if (_playRippleA != null)
+                {
+                    _playRippleA.localRotation = Quaternion.Euler(0f, 0f, t * 18f);
+                    var sa = 1.06f + 0.05f * Mathf.Sin(t * 1.9f);
+                    _playRippleA.localScale = new Vector3(sa, sa, 1f);
+                }
+
+                if (_playRippleB != null)
+                {
+                    _playRippleB.localRotation = Quaternion.Euler(0f, 0f, -t * 13f);
+                    var sb = 1.04f + 0.06f * Mathf.Cos(t * 1.5f);
+                    _playRippleB.localScale = new Vector3(sb, sb, 1f);
+                }
             }
         }
 
@@ -191,16 +220,12 @@ namespace JpGame.UI
         private void OnDestroy()
         {
             if (_ownsUiFont && _uiFont != null) Destroy(_uiFont);
-            if (_circleSprite != null) Destroy(_circleSprite);
-            if (_circleTex != null) Destroy(_circleTex);
-            if (_ringSprite != null) Destroy(_ringSprite);
-            if (_ringTex != null) Destroy(_ringTex);
-            if (_glowSprite != null) Destroy(_glowSprite);
-            if (_glowTex != null) Destroy(_glowTex);
-            if (_topScrimSprite != null) Destroy(_topScrimSprite);
-            if (_topScrimTex != null) Destroy(_topScrimTex);
-            if (_bottomScrimSprite != null) Destroy(_bottomScrimSprite);
-            if (_bottomScrimTex != null) Destroy(_bottomScrimTex);
+            for (var i = 0; i < _ownedAssets.Count; i++)
+            {
+                if (_ownedAssets[i] != null) Destroy(_ownedAssets[i]);
+            }
+            _ownedAssets.Clear();
+            _icons.Clear();
         }
 
         // ---- construction -----------------------------------------------------
@@ -226,10 +251,11 @@ namespace JpGame.UI
             canvasGo.AddComponent<GraphicRaycaster>();
 
             EnsureEventSystem();
+            EnsureBootCamera();
 
-            // Full-bleed animated backdrop behind safe-area HUD
             _backdrop = canvasGo.AddComponent<FrontEndBackdrop>();
             _backdrop.Initialize(canvasGo.transform);
+            _backdrop.SetHomeBackdropEnabled(_homeBackdropEnabled);
 
             var safeGo = new GameObject("SafeAreaRoot");
             safeGo.transform.SetParent(canvasGo.transform, false);
@@ -254,22 +280,24 @@ namespace JpGame.UI
             _safeAreaRoot.offsetMax = Vector2.zero;
         }
 
-        // ---- LOGIN PAGE (ref-wr-login.png) ------------------------------------
+        // ---- LOGIN SCREEN (1:1 v4 approved) -----------------------------------
 
         private GameObject BuildLoginPage(Transform parent)
         {
-            var page = CreateContainer(parent, "LoginPage");
+            var root = CreateContainer(parent, "LoginPage");
 
-            // Subtle top & bottom gradient scrims for readability over dusk art
-            var topScrim = MakeSpriteImage(page.transform, "TopScrim", _topScrimSprite, new Color(0f, 0f, 0f, 0.58f));
+            // Soft top & bottom atmospheric scrims
+            var topScrim = MakeSpriteImage(root.transform, "TopScrim", _topScrimSprite,
+                new Color(6f / 255f, 12f / 255f, 20f / 255f, 0.38f));
             topScrim.raycastTarget = false;
             topScrim.rectTransform.anchorMin = new Vector2(0f, 1f);
             topScrim.rectTransform.anchorMax = new Vector2(1f, 1f);
             topScrim.rectTransform.pivot = new Vector2(0.5f, 1f);
             topScrim.rectTransform.anchoredPosition = Vector2.zero;
-            topScrim.rectTransform.sizeDelta = new Vector2(0f, 220f);
+            topScrim.rectTransform.sizeDelta = new Vector2(0f, 250f);
 
-            var botScrim = MakeSpriteImage(page.transform, "BottomScrim", _bottomScrimSprite, new Color(0f, 0f, 0f, 0.78f));
+            var botScrim = MakeSpriteImage(root.transform, "BottomScrim", _bottomScrimSprite,
+                new Color(5f / 255f, 10f / 255f, 18f / 255f, 0.65f));
             botScrim.raycastTarget = false;
             botScrim.rectTransform.anchorMin = new Vector2(0f, 0f);
             botScrim.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -277,295 +305,423 @@ namespace JpGame.UI
             botScrim.rectTransform.anchoredPosition = Vector2.zero;
             botScrim.rectTransform.sizeDelta = new Vector2(0f, 340f);
 
-            // Top-left wordmark: JP GAME + 现代都市物语
-            var logo = MakeText(page.transform, "Wordmark", "JP GAME", 68, TextAnchor.MiddleLeft, FontStyle.Bold);
-            logo.color = TextPrimary;
-            Place(logo.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(44f, -34f), new Vector2(520f, 78f));
-            AddTextShadow(logo.gameObject);
+            // Monumental 3-line stacked Wordmark (~1/4 top-left, no gold underline, overflow enabled)
+            var tJp = MakeText(root.transform, "WordmarkJP", "JP", 96, TextAnchor.UpperLeft, FontStyle.Bold);
+            tJp.color = WordmarkTop;
+            PlaceTopLeft(tJp.rectTransform, 56f, 24f, 340f, 124f);
+            AddTextShadow(tJp.gameObject, 3f, -4f, 0.88f);
 
-            var accentRule = MakeImage(page.transform, "WordmarkRule", GoldPrimary);
-            accentRule.raycastTarget = false;
-            Place(accentRule.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(46f, -118f), new Vector2(180f, 3f));
+            var tGame = MakeText(root.transform, "WordmarkGAME", "GAME", 104, TextAnchor.UpperLeft, FontStyle.Bold);
+            tGame.color = WordmarkTop;
+            PlaceTopLeft(tGame.rectTransform, 56f, 114f, 480f, 134f);
+            AddTextShadow(tGame.gameObject, 3f, -4f, 0.88f);
 
-            var sub = MakeText(page.transform, "Subtitle", "现代都市物语", 30, TextAnchor.MiddleLeft, FontStyle.Bold);
-            sub.color = GoldBright;
-            Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(46f, -128f), new Vector2(420f, 44f));
-            AddTextShadow(sub.gameObject);
+            var tSub = MakeText(root.transform, "WordmarkSub", "现代都市物语", 54, TextAnchor.UpperLeft, FontStyle.Bold);
+            tSub.color = WordmarkSub;
+            PlaceTopLeft(tSub.rectTransform, 58f, 222f, 560f, 86f);
+            AddTextShadow(tSub.gameObject, 2f, -3f, 0.88f);
 
             // Top-right version text
-            var ver = MakeText(page.transform, "VersionText", "App v" + Application.version, 22, TextAnchor.MiddleRight);
-            ver.color = TextMuted;
-            Place(ver.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-36f, -26f), new Vector2(420f, 34f));
+            var verText = MakeText(root.transform, "VersionText",
+                "App v" + Application.version, 19, TextAnchor.UpperRight, FontStyle.Normal);
+            verText.color = new Color(148f / 255f, 160f / 255f, 172f / 255f, 0.84f);
+            Place(verText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-44f, -28f), new Vector2(420f, 34f));
+            AddTextShadow(verText.gameObject, 1f, -1f, 0.60f);
 
-            // Right-side circular utility buttons (language & repair, matching ref)
-            var langBtn = MakeCircleIconButton(page.transform, "LangButton", "语", 60f, DarkPanel, GoldHairline);
-            Place(langBtn.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-40f, -112f), new Vector2(60f, 60f));
+            // Top-right 2 borderless dark translucent circles + low-key grey vector icons
+            var langBtn = MakeBorderlessCircleIconButton(root.transform, "LangButton", IconKind.Globe,
+                64f, 34f, new Color(12f / 255f, 20f / 255f, 28f / 255f, 0.58f),
+                new Color(132f / 255f, 144f / 255f, 154f / 255f, 0.86f));
+            PlaceCenterFromTopRight((RectTransform)langBtn.transform, 82f, 148f, 64f, 64f);
             langBtn.onClick.AddListener(() => ShowToast("当前语言：简体中文"));
 
-            var repairBtn = MakeCircleIconButton(page.transform, "RepairButton", "修", 60f, DarkPanel, GoldHairline);
-            Place(repairBtn.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-40f, -192f), new Vector2(60f, 60f));
-            repairBtn.onClick.AddListener(() => ShowToast("本地资源校验正常"));
+            var repairBtn = MakeBorderlessCircleIconButton(root.transform, "RepairButton", IconKind.Wrench,
+                64f, 34f, new Color(12f / 255f, 20f / 255f, 28f / 255f, 0.58f),
+                new Color(132f / 255f, 144f / 255f, 154f / 255f, 0.86f));
+            PlaceCenterFromTopRight((RectTransform)repairBtn.transform, 82f, 242f, 64f, 64f);
+            repairBtn.onClick.AddListener(() => ShowToast("资源校验通过 · 无需修复"));
 
-            // Bottom-center dual action bars (matching ref-wr-login.png)
-            var guestHint = MakeText(page.transform, "GuestHint", "游客模式 · 无需注册", 24, TextAnchor.MiddleCenter);
-            guestHint.color = new Color(0.92f, 0.93f, 0.96f, 1f);
-            Place(guestHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 258f), new Vector2(560f, 32f));
+            // Bottom-center hint ABOVE Button 1
+            var hint = MakeText(root.transform, "GuestHint", "游客模式 · 无需注册", 22, TextAnchor.MiddleCenter);
+            hint.color = new Color(214f / 255f, 224f / 255f, 234f / 255f, 0.95f);
+            PlaceCenterFromBottomCenter(hint.rectTransform, 0f, 352f, 480f, 36f);
+            AddTextShadow(hint.gameObject, 2f, -2f, 0.92f);
 
-            var quickStart = MakeFramedButton(page.transform, "QuickStartButton", "快速开始",
-                new Vector2(560f, 70f), LoginBtnTop, GoldHairline, 30);
-            Place(quickStart.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 174f), new Vector2(560f, 70f));
-            quickStart.onClick.AddListener(ShowHome);
+            // Button 1: 快速开始 (Sci-Fi chamfered dark tech gradient + electric cyan neon edge)
+            var quickBtn = MakeSciFiButton(root.transform, "QuickStartButton", "快速开始",
+                _scifiBtnPrimarySprite, GoldBright);
+            PlaceCenterFromBottomCenter((RectTransform)quickBtn.transform, 0f, 293f, 684f, 106f);
+            quickBtn.onClick.AddListener(ShowHome);
 
-            var enterCity = MakeFramedButton(page.transform, "EnterCityButton", "进入城市",
-                new Vector2(560f, 70f), LoginBtnBottom, GoldBright, 30);
-            Place(enterCity.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 84f), new Vector2(560f, 70f));
-            enterCity.onClick.AddListener(ShowHome);
+            // Button 2: 进入城市 (Sci-Fi chamfered semi-transparent glass + softer cyan neon edge)
+            var enterBtn = MakeSciFiButton(root.transform, "EnterCityButton", "进入城市",
+                _scifiBtnGlassSprite, TextIce);
+            PlaceCenterFromBottomCenter((RectTransform)enterBtn.transform, 0f, 195f, 684f, 106f);
+            enterBtn.onClick.AddListener(ShowHome);
 
-            // Bottom legal/info single line
-            var foot = MakeText(page.transform, "FooterNotice",
-                "© 2026 JP GAME · 现代都市物语 · 游客体验版", 19, TextAnchor.MiddleCenter);
-            foot.color = new Color(0.70f, 0.74f, 0.80f, 0.72f);
-            Place(foot.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 22f), new Vector2(1280f, 30f));
+            // Bottom copyright single line
+            var copy = MakeText(root.transform, "CopyrightText",
+                "© 2026 JP GAME. 现代都市物语 · 健康游戏忠告：抵制不良游戏，拒绝盗版游戏，合理安排时间。",
+                15, TextAnchor.MiddleCenter);
+            copy.color = new Color(132f / 255f, 144f / 255f, 156f / 255f, 0.78f);
+            PlaceCenterFromBottomCenter(copy.rectTransform, 0f, 76f, 1280f, 28f);
+            AddTextShadow(copy.gameObject, 1f, -1f, 0.72f);
 
-            return page;
+            return root;
         }
 
-        // ---- HOME PAGE (ref-wr-home.jpg) --------------------------------------
+        // ---- HOME SCREEN (1:1 v4 approved) ------------------------------------
 
         private GameObject BuildHomePage(Transform parent)
         {
-            var page = CreateContainer(parent, "HomePage");
+            var root = CreateContainer(parent, "HomePage");
 
-            // Subtle top scrim for HUD legibility against bright sky
-            var topScrim = MakeSpriteImage(page.transform, "HomeTopScrim", _topScrimSprite, new Color(0.03f, 0.06f, 0.12f, 0.62f));
+            // Soft top gradient scrim for bare floating HUD
+            var topScrim = MakeSpriteImage(root.transform, "HomeTopScrim", _topScrimSprite,
+                new Color(8f / 255f, 16f / 255f, 28f / 255f, 0.49f));
             topScrim.raycastTarget = false;
             topScrim.rectTransform.anchorMin = new Vector2(0f, 1f);
             topScrim.rectTransform.anchorMax = new Vector2(1f, 1f);
             topScrim.rectTransform.pivot = new Vector2(0.5f, 1f);
             topScrim.rectTransform.anchoredPosition = Vector2.zero;
-            topScrim.rectTransform.sizeDelta = new Vector2(0f, 148f);
+            topScrim.rectTransform.sizeDelta = new Vector2(0f, 150f);
 
-            BuildHomeTopLeftProfile(page.transform);
-            BuildHomeTopCenterCurrencies(page.transform);
-            BuildHomeTopRightTools(page.transform);
-            BuildHomeLeftAndRightWidgets(page.transform);
-            BuildHomeBottomNavigation(page.transform);
-            BuildHomePlayCluster(page.transform);
+            BuildHomeTopLeftIdentity(root.transform);
+            BuildHomeTopCenterCurrencies(root.transform);
+            BuildHomeTopRightActions(root.transform);
+            BuildHomeLeftShortcuts(root.transform);
+            BuildHomeTargetBanner(root.transform);
+            BuildHomeBottomBar(root.transform);
+            BuildHomeModePillAndPlayOrb(root.transform);
 
-            return page;
+            return root;
         }
 
-        private void BuildHomeTopLeftProfile(Transform parent)
+        private void BuildHomeTopLeftIdentity(Transform parent)
         {
-            // Avatar circle + gold ring + level badge
-            var avatarRoot = CreateContainer(parent, "ProfileCluster");
-            Place((RectTransform)avatarRoot.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(26f, -18f), new Vector2(460f, 120f));
+            // Circular avatar (d=116, gold outer ring d=128, NO '1' badge on avatar ring)
+            var avatarHolder = new GameObject("AvatarHolder");
+            avatarHolder.transform.SetParent(parent, false);
+            var ahRect = avatarHolder.AddComponent<RectTransform>();
+            PlaceCenterFromTopLeft(ahRect, 96f, 86f, 128f, 128f);
 
-            var avatarBg = MakeSpriteImage(avatarRoot.transform, "AvatarBg", _circleSprite, new Color(0.09f, 0.20f, 0.34f, 0.96f));
-            Place(avatarBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(4f, -4f), new Vector2(104f, 104f));
+            var dropSh = MakeSpriteImage(avatarHolder.transform, "AvatarShadow", _circleSprite, new Color(0f, 0f, 0f, 0.36f));
+            dropSh.raycastTarget = false;
+            dropSh.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+            dropSh.rectTransform.sizeDelta = new Vector2(130f, 130f);
 
-            var avatarRing = MakeSpriteImage(avatarBg.transform, "AvatarRing", _ringSprite, GoldBright);
-            avatarRing.raycastTarget = false;
-            Stretch(avatarRing.rectTransform);
+            var innerBg = MakeSpriteImage(avatarHolder.transform, "AvatarInnerBg", _circleSprite,
+                new Color(12f / 255f, 22f / 255f, 34f / 255f, 1f));
+            innerBg.raycastTarget = false;
+            innerBg.rectTransform.sizeDelta = new Vector2(120f, 120f);
 
-            var avatarChar = MakeText(avatarBg.transform, "AvatarInitial", "清", 44, TextAnchor.MiddleCenter, FontStyle.Bold);
-            avatarChar.color = TextPrimary;
-            Stretch(avatarChar.rectTransform);
+            // Masked hero portrait cropped directly from HomeArtTexture (zero GetPixels, ASTC-safe)
+            var maskGo = new GameObject("AvatarMask");
+            maskGo.transform.SetParent(avatarHolder.transform, false);
+            var maskImg = maskGo.AddComponent<Image>();
+            maskImg.sprite = _circleSprite;
+            maskImg.color = Color.white;
+            maskImg.raycastTarget = false;
+            maskImg.rectTransform.sizeDelta = new Vector2(116f, 116f);
+            var mask = maskGo.AddComponent<Mask>();
+            mask.showMaskGraphic = false;
 
-            var lvBadge = MakeSpriteImage(avatarBg.transform, "LevelBadge", _circleSprite, DarkBar);
-            Place(lvBadge.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, -6f), new Vector2(36f, 36f));
-            var lvRing = MakeSpriteImage(lvBadge.transform, "LevelRing", _ringSprite, GoldPrimary);
-            lvRing.raycastTarget = false;
-            Stretch(lvRing.rectTransform);
-            var lvNum = MakeText(lvBadge.transform, "LevelNum", "1", 20, TextAnchor.MiddleCenter, FontStyle.Bold);
-            lvNum.color = GoldBright;
-            Stretch(lvNum.rectTransform);
+            var faceGo = new GameObject("AvatarFace");
+            faceGo.transform.SetParent(maskGo.transform, false);
+            var faceRaw = faceGo.AddComponent<RawImage>();
+            faceRaw.raycastTarget = false;
+            Stretch(faceRaw.rectTransform);
+            var homeTex = _backdrop != null ? _backdrop.HomeArtTexture : null;
+            if (homeTex != null)
+            {
+                var aspect = (float)homeTex.width / Mathf.Max(1, homeTex.height);
+                var uvH = 0.24f;
+                var uvW = Mathf.Clamp(uvH / Mathf.Max(0.01f, aspect), 0.01f, 1f);
+                var uvX = Mathf.Clamp(0.495f - uvW * 0.5f, 0f, 1f - uvW);
+                var uvY = Mathf.Clamp((1f - 0.145f) - uvH * 0.5f, 0f, 1f - uvH);
+                faceRaw.texture = homeTex;
+                faceRaw.color = Color.white;
+                faceRaw.uvRect = new Rect(uvX, uvY, uvW, uvH);
+            }
+            else
+            {
+                faceRaw.color = new Color(0.18f, 0.30f, 0.44f, 1f);
+            }
 
-            // Nickname + EXP bar + Lv.1 tag
-            var nick = MakeText(avatarRoot.transform, "Nickname", "一缕清风", 32, TextAnchor.MiddleLeft, FontStyle.Bold);
-            nick.color = TextPrimary;
-            Place(nick.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(124f, -14f), new Vector2(320f, 40f));
-            AddTextShadow(nick.gameObject);
+            var goldRing = MakeSpriteImage(avatarHolder.transform, "AvatarGoldRing", _ringSprite, GoldPrimary);
+            goldRing.raycastTarget = true;
+            goldRing.rectTransform.sizeDelta = new Vector2(128f, 128f);
 
-            var expBg = MakeImage(avatarRoot.transform, "ExpBarBg", new Color(0.04f, 0.06f, 0.10f, 0.85f));
-            Place(expBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(124f, -60f), new Vector2(246f, 12f));
-            AddBorderOutline(expBg.gameObject, GoldHairline, 1f);
+            var avatarBtn = avatarHolder.AddComponent<Button>();
+            avatarBtn.targetGraphic = goldRing;
+            avatarBtn.onClick.AddListener(() => ShowToast("指挥官：一缕清风 · Lv.1"));
 
-            var expFill = MakeImage(expBg.transform, "ExpBarFill", CyanGlow);
-            expFill.rectTransform.anchorMin = new Vector2(0f, 0f);
-            expFill.rectTransform.anchorMax = new Vector2(0.28f, 1f);
-            expFill.rectTransform.offsetMin = Vector2.zero;
-            expFill.rectTransform.offsetMax = Vector2.zero;
+            // Bare floating Nickname
+            var nameText = MakeText(parent, "PlayerName", "一缕清风", 30, TextAnchor.UpperLeft, FontStyle.Bold);
+            nameText.color = TextPrimary;
+            PlaceTopLeft(nameText.rectTransform, 176f, 36f, 280f, 44f);
+            AddTextShadow(nameText.gameObject, 2f, -2f, 0.75f);
 
-            var lvLabel = MakeText(avatarRoot.transform, "LevelTag", "Lv.1 · 都市见习", 20, TextAnchor.MiddleLeft);
-            lvLabel.color = GoldBright;
-            Place(lvLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(124f, -78f), new Vector2(260f, 28f));
-            AddTextShadow(lvLabel.gameObject);
+            // Sleek XP bar (256x14, 32% cyan fill)
+            var xpBg = MakeImage(parent, "XpBarTrack", new Color(18f / 255f, 26f / 255f, 38f / 255f, 0.78f));
+            xpBg.raycastTarget = false;
+            PlaceTopLeft(xpBg.rectTransform, 176f, 84f, 256f, 14f);
+            AddBorderOutline(xpBg.gameObject, new Color(130f / 255f, 146f / 255f, 164f / 255f, 0.70f), 1.5f);
+
+            var xpFill = MakeImage(xpBg.transform, "XpBarFill", new Color(72f / 255f, 202f / 255f, 240f / 255f, 0.94f));
+            xpFill.raycastTarget = false;
+            xpFill.rectTransform.anchorMin = new Vector2(0f, 0f);
+            xpFill.rectTransform.anchorMax = new Vector2(0.32f, 1f);
+            xpFill.rectTransform.offsetMin = new Vector2(2f, 2f);
+            xpFill.rectTransform.offsetMax = new Vector2(0f, -2f);
+
+            // Single Level Shield Crest '1' hanging BELOW XP bar (ONLY ONE '1' on screen)
+            var shield = MakeSpriteImage(parent, "LevelShield", _shieldSprite, Color.white);
+            shield.raycastTarget = false;
+            PlaceCenterFromTopLeft(shield.rectTransform, 202f, 134f, 44f, 50f);
+
+            var lvlText = MakeText(shield.transform, "LevelNumber", "1", 24, TextAnchor.MiddleCenter, FontStyle.Bold);
+            lvlText.color = new Color(246f / 255f, 240f / 255f, 214f / 255f, 1f);
+            lvlText.rectTransform.anchoredPosition = new Vector2(0f, 2f);
+            lvlText.rectTransform.sizeDelta = new Vector2(40f, 36f);
+            AddTextShadow(lvlText.gameObject, 1f, -2f, 0.85f);
         }
 
         private void BuildHomeTopCenterCurrencies(Transform parent)
         {
-            var bar = CreateContainer(parent, "TopCurrencies");
-            Place((RectTransform)bar.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-40f, -24f), new Vector2(460f, 48f));
+            // Bare gold '!' badge
+            var bangGo = new GameObject("NoticeBang");
+            bangGo.transform.SetParent(parent, false);
+            var bangImg = bangGo.AddComponent<Image>();
+            bangImg.sprite = _circleSprite;
+            bangImg.color = new Color(230f / 255f, 184f / 255f, 72f / 255f, 0.96f);
+            PlaceCenterFromTopLeft(bangImg.rectTransform, 646f, 56f, 34f, 34f);
 
-            var alertBtn = MakeCircleIconButton(bar.transform, "NoticeIcon", "!", 36f, GoldPrimary, GoldBright);
-            alertBtn.GetComponentInChildren<Text>().color = TextDark;
-            Place(alertBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(20f, 0f), new Vector2(36f, 36f));
-            alertBtn.onClick.AddListener(() => ShowToast("今日探索目标：前往城市清除假名怪"));
+            var bangText = MakeText(bangGo.transform, "BangLabel", "!", 24, TextAnchor.MiddleCenter, FontStyle.Bold);
+            bangText.color = new Color(20f / 255f, 26f / 255f, 36f / 255f, 1f);
+            Stretch(bangText.rectTransform);
 
-            BuildCurrencyPill(bar.transform, "CrystalPill", "◆", "0", CyanGlow, 112f, false);
-            BuildCurrencyPill(bar.transform, "CoinPill", "●", "0", GoldBright, 278f, true);
+            var bangBtn = bangGo.AddComponent<Button>();
+            bangBtn.targetGraphic = bangImg;
+            bangBtn.onClick.AddListener(() => ShowToast("欢迎来到现代都市物语"));
+
+            // Bare floating currency 1: Diamond + 0
+            var diaIcon = MakeSpriteImage(parent, "CurrencyDiamondIcon", _icons[IconKind.Diamond], Color.white);
+            diaIcon.raycastTarget = false;
+            PlaceCenterFromTopLeft(diaIcon.rectTransform, 735f, 56f, 34f, 34f);
+
+            var diaVal = MakeText(parent, "CurrencyDiamondVal", "0", 28, TextAnchor.MiddleLeft, FontStyle.Bold);
+            diaVal.color = TextPrimary;
+            Place(diaVal.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(758f, -56f), new Vector2(64f, 38f), new Vector2(0f, 0.5f));
+            AddTextShadow(diaVal.gameObject, 2f, -2f, 0.82f);
+
+            // Bare floating currency 2: Gold Core + 0
+            var coreIcon = MakeSpriteImage(parent, "CurrencyCoreIcon", _icons[IconKind.Core], Color.white);
+            coreIcon.raycastTarget = false;
+            PlaceCenterFromTopLeft(coreIcon.rectTransform, 828f, 56f, 32f, 32f);
+
+            var coreVal = MakeText(parent, "CurrencyCoreVal", "0", 28, TextAnchor.MiddleLeft, FontStyle.Bold);
+            coreVal.color = TextPrimary;
+            Place(coreVal.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(852f, -56f), new Vector2(64f, 38f), new Vector2(0f, 0.5f));
+            AddTextShadow(coreVal.gameObject, 2f, -2f, 0.82f);
+
+            // Bare gold '+' button
+            var plusBtn = MakeBareIconButton(parent, "CurrencyPlusButton", IconKind.Plus, 28f, GoldIcon);
+            PlaceCenterFromTopLeft((RectTransform)plusBtn.transform, 908f, 56f, 36f, 36f);
+            plusBtn.onClick.AddListener(() => ShowToast("补给商店即将开放"));
         }
 
-        private void BuildCurrencyPill(Transform parent, string name, string symbol, string amount, Color accent, float xPos, bool showPlus)
+        private void BuildHomeTopRightActions(Transform parent)
         {
-            var pill = MakeImage(parent, name, new Color(0.05f, 0.08f, 0.14f, 0.58f));
-            Place(pill.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(xPos, 0f), new Vector2(148f, 40f));
-            AddBorderOutline(pill.gameObject, HairlineSoft, 1f);
-
-            var icon = MakeText(pill.transform, "Icon", symbol, 22, TextAnchor.MiddleCenter, FontStyle.Bold);
-            icon.color = accent;
-            Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(10f, 0f), new Vector2(28f, 36f));
-
-            var val = MakeText(pill.transform, "Value", amount, 24, TextAnchor.MiddleLeft, FontStyle.Bold);
-            val.color = TextPrimary;
-            Place(val.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(42f, 0f), new Vector2(70f, 36f));
-
-            if (showPlus)
+            var topKinds = new[]
             {
-                var plus = MakeButton(pill.transform, "PlusBtn", "+", new Vector2(32f, 32f), Color.clear, 26);
-                plus.GetComponentInChildren<Text>().color = GoldBright;
-                Place(plus.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                    new Vector2(-6f, 0f), new Vector2(32f, 32f));
-                plus.onClick.AddListener(() => ShowToast("商店功能建设中"));
-            }
-        }
-
-        private void BuildHomeTopRightTools(Transform parent)
-        {
-            var row = CreateContainer(parent, "TopRightTools");
-            Place((RectTransform)row.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-24f, -22f), new Vector2(540f, 52f));
-
-            var icons = new (string Label, string Tip, Action OnClick)[]
-            {
-                ("设", null, () => _settingsPanel.SetActive(true)),
-                ("邮", "暂无新邮件", null),
-                ("录", "任务日志建设中", null),
-                ("聊", "频道聊天建设中", null),
-                ("友", "好友列表建设中", null),
+                (Kind: IconKind.Gear, Name: "TopSettings", Action: (Action)(() => _settingsPanel.SetActive(true))),
+                (Kind: IconKind.Mail, Name: "TopMail", Action: (Action)(() => ShowToast("暂无新邮件"))),
+                (Kind: IconKind.Clipboard, Name: "TopNotice", Action: (Action)(() => ShowToast("都市公告：商业街区域已开放"))),
+                (Kind: IconKind.Chat, Name: "TopChat", Action: (Action)(() => ShowToast("频道聊天暂未开启"))),
+                (Kind: IconKind.Friends, Name: "TopFriends", Action: (Action)(() => ShowToast("好友列表暂无在线成员"))),
             };
 
-            for (var i = 0; i < icons.Length; i++)
+            for (var i = 0; i < topKinds.Length; i++)
             {
-                var item = icons[i];
-                var btn = MakeCircleIconButton(row.transform, "TopTool_" + i, item.Label, 46f,
-                    new Color(0.05f, 0.08f, 0.14f, 0.62f), GoldHairline);
-                btn.GetComponentInChildren<Text>().color = GoldBright;
-                Place(btn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(i * 80f, 0f), new Vector2(46f, 46f));
-                if (item.OnClick != null)
-                    btn.onClick.AddListener(() => item.OnClick());
-                else
-                    btn.onClick.AddListener(() => ShowToast(item.Tip));
+                var item = topKinds[i];
+                var xFromRight = 1920f - (1280f + i * 102f);
+                var btn = MakeBareIconButton(parent, item.Name, item.Kind, 38f, GoldIcon);
+                PlaceCenterFromTopRight((RectTransform)btn.transform, xFromRight, 56f, 52f, 52f);
+                var action = item.Action;
+                btn.onClick.AddListener(() => action());
             }
 
-            _statusNetText = MakeText(row.transform, "DeviceStatus", "WiFi\n100%", 17, TextAnchor.MiddleCenter, FontStyle.Bold);
-            _statusNetText.color = TextMuted;
-            Place(_statusNetText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-12f, 0f), new Vector2(90f, 48f));
+            // Bare WiFi + battery indicator far top-right
+            _statusNetText = MakeText(parent, "DeviceNetText", "WiFi", 20, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _statusNetText.color = new Color(218f / 255f, 224f / 255f, 232f / 255f, 0.88f);
+            PlaceCenterFromTopRight(_statusNetText.rectTransform, 78f, 42f, 76f, 28f);
+            AddTextShadow(_statusNetText.gameObject, 1f, -1f, 0.72f);
+
+            var batFrame = MakeImage(parent, "BatteryFrame", new Color(0f, 0f, 0f, 0.18f));
+            batFrame.raycastTarget = false;
+            PlaceCenterFromTopRight(batFrame.rectTransform, 80f, 71f, 40f, 18f);
+            AddBorderOutline(batFrame.gameObject, new Color(188f / 255f, 200f / 255f, 210f / 255f, 0.84f), 2f);
+
+            var batFill = MakeImage(batFrame.transform, "BatteryFill",
+                new Color(112f / 255f, 218f / 255f, 126f / 255f, 0.92f));
+            batFill.raycastTarget = false;
+            batFill.rectTransform.anchorMin = new Vector2(0f, 0f);
+            batFill.rectTransform.anchorMax = new Vector2(0.78f, 1f);
+            batFill.rectTransform.offsetMin = new Vector2(2f, 2f);
+            batFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
+            _batteryFillRect = batFill.rectTransform;
+
+            var batTip = MakeImage(parent, "BatteryTip", new Color(188f / 255f, 200f / 255f, 210f / 255f, 0.84f));
+            batTip.raycastTarget = false;
+            PlaceCenterFromTopRight(batTip.rectTransform, 58f, 71f, 4f, 8f);
         }
 
-        private void BuildHomeLeftAndRightWidgets(Transform parent)
+        private void BuildHomeLeftShortcuts(Transform parent)
         {
-            // Left activity entry (matching EVENTS badge)
-            var eventBtn = MakeCircleIconButton(parent, "EventsButton", "活", 82f,
-                new Color(0.08f, 0.14f, 0.24f, 0.86f), GoldBright);
-            eventBtn.GetComponentInChildren<Text>().color = GoldBright;
-            eventBtn.GetComponentInChildren<Text>().fontSize = 34;
-            Place(eventBtn.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(42f, -182f), new Vector2(82f, 82f));
-            eventBtn.onClick.AddListener(() => ShowToast("都市活动筹备中"));
+            // Bare floating 3D-styled activity chest emblem (NO black circle) + bare '活动' label
+            var eventGo = new GameObject("ActivityButton");
+            eventGo.transform.SetParent(parent, false);
+            var eventRect = eventGo.AddComponent<RectTransform>();
+            PlaceCenterFromTopLeft(eventRect, 105f, 326f, 104f, 128f);
 
-            var eventLabel = MakeText(eventBtn.transform, "EventsLabel", "活动", 20, TextAnchor.MiddleCenter, FontStyle.Bold);
-            eventLabel.color = TextPrimary;
-            Place(eventLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, -26f), new Vector2(100f, 26f));
-            AddTextShadow(eventLabel.gameObject);
+            var chestImg = MakeSpriteImage(eventGo.transform, "EventChestIcon", _icons[IconKind.EventChest], Color.white);
+            chestImg.rectTransform.anchoredPosition = new Vector2(0f, 14f);
+            chestImg.rectTransform.sizeDelta = new Vector2(82f, 82f);
 
-            // Upper-right compact milestone card (matching Level 5 Reward card)
-            var rewardCard = MakeImage(parent, "MilestoneCard", DarkPanel);
-            Place(rewardCard.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -108f), new Vector2(336f, 86f));
-            AddBorderOutline(rewardCard.gameObject, GoldHairline, 1.5f);
+            var eventLabel = MakeText(eventGo.transform, "ActivityLabel", "活动", 24, TextAnchor.MiddleCenter, FontStyle.Bold);
+            eventLabel.color = new Color(244f / 255f, 246f / 255f, 250f / 255f, 0.98f);
+            eventLabel.rectTransform.anchoredPosition = new Vector2(0f, -46f);
+            eventLabel.rectTransform.sizeDelta = new Vector2(96f, 34f);
+            AddTextShadow(eventLabel.gameObject, 1f, -2f, 0.80f);
 
-            var accentStrip = MakeImage(rewardCard.transform, "Strip", GoldPrimary);
-            accentStrip.raycastTarget = false;
-            Place(accentStrip.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(0f, 0f), new Vector2(5f, 86f));
+            var eventBtn = eventGo.AddComponent<Button>();
+            eventBtn.targetGraphic = chestImg;
+            eventBtn.onClick.AddListener(() => ShowToast("都市补给活动进行中"));
 
-            var rewardSub = MakeText(rewardCard.transform, "Sub", "Lv.2 阶段目标", 19, TextAnchor.MiddleLeft);
-            rewardSub.color = TextMuted;
-            Place(rewardSub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(20f, -12f), new Vector2(290f, 26f));
+            // Subtle bottom-left mini [+] bookmark button
+            var bmGo = new GameObject("BookmarkButton");
+            bmGo.transform.SetParent(parent, false);
+            var bmBg = bmGo.AddComponent<Image>();
+            bmBg.color = new Color(14f / 255f, 22f / 255f, 34f / 255f, 0.52f);
+            PlaceCenterFromBottomLeft(bmBg.rectTransform, 94f, 175f, 64f, 54f);
+            AddBorderOutline(bmGo, new Color(170f / 255f, 182f / 255f, 194f / 255f, 0.45f), 1f);
 
-            var rewardMain = MakeText(rewardCard.transform, "Main", "抵达商业街 · 解锁新区域", 24, TextAnchor.MiddleLeft, FontStyle.Bold);
-            rewardMain.color = TextPrimary;
-            Place(rewardMain.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(20f, 14f), new Vector2(300f, 34f));
+            var bmInner = MakeImage(bmGo.transform, "BookmarkFrame", new Color(0f, 0f, 0f, 0f));
+            bmInner.raycastTarget = false;
+            bmInner.rectTransform.sizeDelta = new Vector2(20f, 30f);
+            AddBorderOutline(bmInner.gameObject, new Color(228f / 255f, 214f / 255f, 178f / 255f, 0.86f), 2f);
 
-            // Bottom-left quick weapon button (matching [+] button above nav bar)
-            var quickWeapon = MakeFramedButton(parent, "QuickWeaponBtn", "+",
-                new Vector2(54f, 54f), DarkPanel, GoldHairline, 30);
-            Place(quickWeapon.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(36f, BottomBarHeight + 26f), new Vector2(54f, 54f));
-            quickWeapon.onClick.AddListener(OpenBackpack);
+            var bmPlus = MakeText(bmGo.transform, "BookmarkPlus", "+", 18, TextAnchor.MiddleCenter, FontStyle.Bold);
+            bmPlus.color = new Color(228f / 255f, 214f / 255f, 178f / 255f, 0.86f);
+            Stretch(bmPlus.rectTransform);
+
+            var bmBtn = bmGo.AddComponent<Button>();
+            bmBtn.targetGraphic = bmBg;
+            bmBtn.onClick.AddListener(() => ShowToast("快捷收藏已记录"));
         }
 
-        private void BuildHomeBottomNavigation(Transform parent)
+        private void BuildHomeTargetBanner(Transform parent)
         {
+            // Top-right horizontal target banner (464x112): dark navy left + blended hero portrait right
+            var bannerShadow = MakeImage(parent, "TargetBannerShadow", new Color(0f, 0f, 0f, 0.37f));
+            bannerShadow.raycastTarget = false;
+            Place(bannerShadow.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-40f, -138f), new Vector2(464f, 112f), new Vector2(1f, 1f));
+
+            var bannerGo = new GameObject("TargetBanner");
+            bannerGo.transform.SetParent(parent, false);
+            var bannerBg = bannerGo.AddComponent<Image>();
+            bannerBg.color = BannerBg;
+            Place(bannerBg.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-44f, -132f), new Vector2(464f, 112f), new Vector2(1f, 1f));
+            AddBorderOutline(bannerGo, new Color(196f / 255f, 172f / 255f, 118f / 255f, 0.92f), 2f);
+
+            // Right-side cropped hero portrait (210x112) + horizontal gradient fade overlay (ASTC-safe GPU uvRect)
+            var thumbHolder = new GameObject("BannerThumb");
+            thumbHolder.transform.SetParent(bannerGo.transform, false);
+            var thumbRaw = thumbHolder.AddComponent<RawImage>();
+            thumbRaw.raycastTarget = false;
+            thumbRaw.rectTransform.anchorMin = new Vector2(1f, 0f);
+            thumbRaw.rectTransform.anchorMax = new Vector2(1f, 1f);
+            thumbRaw.rectTransform.pivot = new Vector2(1f, 0.5f);
+            thumbRaw.rectTransform.anchoredPosition = Vector2.zero;
+            thumbRaw.rectTransform.sizeDelta = new Vector2(210f, 0f);
+
+            var homeTex = _backdrop != null ? _backdrop.HomeArtTexture : null;
+            if (homeTex != null)
+            {
+                var aspect = (float)homeTex.width / Mathf.Max(1, homeTex.height);
+                const float uvW = 0.25f;
+                var uvH = Mathf.Clamp(uvW * aspect * (112f / 210f), 0.01f, 1f);
+                var tx0 = Mathf.Clamp(0.495f - uvW * 0.5f, 0f, 1f - uvW);
+                var ty0 = Mathf.Clamp((1f - 0.175f) - uvH * 0.5f, 0f, 1f - uvH);
+                thumbRaw.texture = homeTex;
+                thumbRaw.color = Color.white;
+                thumbRaw.uvRect = new Rect(tx0, ty0, uvW, uvH);
+            }
+            else
+            {
+                thumbRaw.color = new Color(0.14f, 0.24f, 0.36f, 0.9f);
+            }
+
+            var fadeOverlay = MakeSpriteImage(thumbHolder.transform, "ThumbFade", _bannerFadeSprite, BannerBg);
+            fadeOverlay.raycastTarget = false;
+            Stretch(fadeOverlay.rectTransform);
+
+            var sub = MakeText(bannerGo.transform, "TargetSub", "Lv.2 阶段目标", 20, TextAnchor.UpperLeft);
+            sub.color = new Color(188f / 255f, 198f / 255f, 212f / 255f, 0.94f);
+            PlaceTopLeft(sub.rectTransform, 20f, 18f, 260f, 30f);
+            AddTextShadow(sub.gameObject, 1f, -2f, 0.80f);
+
+            var title = MakeText(bannerGo.transform, "TargetTitle", "抵达商业街 · 解锁新区域", 24,
+                TextAnchor.UpperLeft, FontStyle.Bold);
+            title.color = TextPrimary;
+            PlaceTopLeft(title.rectTransform, 20f, 50f, 320f, 38f);
+            AddTextShadow(title.gameObject, 2f, -2f, 0.85f);
+
+            var bannerBtn = bannerGo.AddComponent<Button>();
+            bannerBtn.targetGraphic = bannerBg;
+            bannerBtn.onClick.AddListener(() => ShowToast("阶段目标：进入城市并抵达商业街"));
+        }
+
+        private void BuildHomeBottomBar(Transform parent)
+        {
+            // Short icon-only bottom bar (108px, ZERO text labels)
             var bar = MakeImage(parent, "BottomNavBar", DarkBar);
+            bar.raycastTarget = false;
             bar.rectTransform.anchorMin = new Vector2(0f, 0f);
             bar.rectTransform.anchorMax = new Vector2(1f, 0f);
             bar.rectTransform.pivot = new Vector2(0.5f, 0f);
             bar.rectTransform.anchoredPosition = Vector2.zero;
             bar.rectTransform.sizeDelta = new Vector2(0f, BottomBarHeight);
 
-            var topLine = MakeImage(bar.transform, "GoldTopLine", GoldHairline);
-            topLine.raycastTarget = false;
-            topLine.rectTransform.anchorMin = new Vector2(0f, 1f);
-            topLine.rectTransform.anchorMax = new Vector2(1f, 1f);
-            topLine.rectTransform.pivot = new Vector2(0.5f, 1f);
-            topLine.rectTransform.anchoredPosition = Vector2.zero;
-            topLine.rectTransform.sizeDelta = new Vector2(0f, 2f);
+            var hairline = MakeImage(bar.transform, "BottomBarHairline", GoldHairline);
+            hairline.raycastTarget = false;
+            hairline.rectTransform.anchorMin = new Vector2(0f, 1f);
+            hairline.rectTransform.anchorMax = new Vector2(1f, 1f);
+            hairline.rectTransform.pivot = new Vector2(0.5f, 1f);
+            hairline.rectTransform.anchoredPosition = Vector2.zero;
+            hairline.rectTransform.sizeDelta = new Vector2(0f, 2f);
 
-            // 6 nav tabs occupy left 70% of the bar, leaving clean space for the PLAY circle on the right
-            var slotSpan = 0.70f / HomeNavItems.Length;
-            for (var i = 0; i < HomeNavItems.Length; i++)
+            var navSlots = new[]
             {
-                var item = HomeNavItems[i];
-                var slotGo = new GameObject("Nav_" + item.Label);
+                (Kind: IconKind.NavShop, Name: "NavShop", HasDot: false, Action: (Action)(() => ShowToast("商城即将开放"))),
+                (Kind: IconKind.NavCollection, Name: "NavCollection", HasDot: false, Action: (Action)(() => ShowToast("藏品图鉴暂未解锁"))),
+                (Kind: IconKind.NavLoadout, Name: "NavLoadout", HasDot: false, Action: (Action)OpenBackpack),
+                (Kind: IconKind.NavRank, Name: "NavRank", HasDot: false, Action: (Action)(() => ShowToast("城市排行榜筹备中"))),
+                (Kind: IconKind.NavBag, Name: "NavBag", HasDot: false, Action: (Action)OpenBackpack),
+                (Kind: IconKind.NavMission, Name: "NavMission", HasDot: true, Action: (Action)(() => ShowToast("日常任务：探索商业街"))),
+            };
+
+            var slotSpan = 0.76f / navSlots.Length;
+            for (var i = 0; i < navSlots.Length; i++)
+            {
+                var slot = navSlots[i];
+                var slotGo = new GameObject(slot.Name + "_Slot");
                 slotGo.transform.SetParent(bar.transform, false);
                 var slotRect = slotGo.AddComponent<RectTransform>();
                 slotRect.anchorMin = new Vector2(i * slotSpan, 0f);
@@ -573,104 +729,107 @@ namespace JpGame.UI
                 slotRect.offsetMin = Vector2.zero;
                 slotRect.offsetMax = Vector2.zero;
 
-                var hitImg = slotGo.AddComponent<Image>();
-                hitImg.color = Color.clear;
-                var btn = slotGo.AddComponent<Button>();
-                btn.targetGraphic = hitImg;
-
-                if (item.OpensBackpack)
-                    btn.onClick.AddListener(OpenBackpack);
-                else
-                    btn.onClick.AddListener(() => ShowToast($"「{item.Label}」功能建设中"));
-
-                var icon = MakeText(slotGo.transform, "Icon", item.Glyph, 30, TextAnchor.MiddleCenter, FontStyle.Bold);
-                icon.color = GoldBright;
-                icon.rectTransform.anchoredPosition = new Vector2(0f, 14f);
-                icon.rectTransform.sizeDelta = new Vector2(80f, 40f);
-
-                var label = MakeText(slotGo.transform, "Label", item.Label, 21, TextAnchor.MiddleCenter);
-                label.color = TextPrimary;
-                label.rectTransform.anchoredPosition = new Vector2(0f, -24f);
-                label.rectTransform.sizeDelta = new Vector2(140f, 30f);
-
-                if (item.HasDot)
-                {
-                    var dot = MakeSpriteImage(slotGo.transform, "Dot", _circleSprite, GoldBright);
-                    dot.raycastTarget = false;
-                    dot.rectTransform.anchoredPosition = new Vector2(26f, 30f);
-                    dot.rectTransform.sizeDelta = new Vector2(12f, 12f);
-                }
-
                 if (i > 0)
                 {
-                    var sep = MakeImage(slotGo.transform, "Divider", HairlineSoft);
-                    sep.raycastTarget = false;
-                    Place(sep.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                        new Vector2(0f, 0f), new Vector2(1.5f, 52f));
+                    var div = MakeImage(slotGo.transform, "NavDiv_" + i, new Color(95f / 255f, 112f / 255f, 134f / 255f, 0.30f));
+                    div.raycastTarget = false;
+                    Place(div.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                        Vector2.zero, new Vector2(1f, 60f), new Vector2(0.5f, 0.5f));
+                }
+
+                var btn = MakeBareIconButton(slotGo.transform, slot.Name, slot.Kind, 50f, GoldNavIcon);
+                var btnRect = (RectTransform)btn.transform;
+                btnRect.anchorMin = new Vector2(0.5f, 0.5f);
+                btnRect.anchorMax = new Vector2(0.5f, 0.5f);
+                btnRect.anchoredPosition = Vector2.zero;
+                btnRect.sizeDelta = new Vector2(180f, 92f);
+                var action = slot.Action;
+                btn.onClick.AddListener(() => action());
+
+                if (slot.HasDot)
+                {
+                    var dot = MakeSpriteImage(btn.transform, "MissionDot", _circleSprite,
+                        new Color(252f / 255f, 226f / 255f, 138f / 255f, 1f));
+                    dot.raycastTarget = false;
+                    dot.rectTransform.anchoredPosition = new Vector2(26f, 28f);
+                    dot.rectTransform.sizeDelta = new Vector2(16f, 16f);
                 }
             }
         }
 
-        private void BuildHomePlayCluster(Transform parent)
+        private void BuildHomeModePillAndPlayOrb(Transform parent)
         {
-            // Mode tag pill to the left/above the big PLAY circle ("进入城市")
-            var pill = MakeFramedButton(parent, "ModePill", "",
-                new Vector2(308f, 66f), new Color(0.06f, 0.22f, 0.34f, 0.90f), CyanGlow, 24);
-            Place(pill.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-248f, BottomBarHeight + 18f), new Vector2(308f, 66f));
-            pill.onClick.AddListener(OpenBackpack);
+            // Compact rounded mode pill tucked directly left of the Play orb (294x58)
+            var pillGo = new GameObject("ModePillButton");
+            pillGo.transform.SetParent(parent, false);
+            var pillImg = pillGo.AddComponent<Image>();
+            pillImg.sprite = _modePillSprite;
+            pillImg.color = Color.white;
+            PlaceCenterFromBottomRight(pillImg.rectTransform, 509f, 189f, 294f, 58f);
 
-            var pillTitle = MakeText(pill.transform, "ModeTitle", "进入城市", 24, TextAnchor.MiddleCenter, FontStyle.Bold);
-            pillTitle.color = TextPrimary;
-            pillTitle.rectTransform.anchoredPosition = new Vector2(0f, 10f);
-            pillTitle.rectTransform.sizeDelta = new Vector2(280f, 30f);
+            var modeIcon = MakeSpriteImage(pillGo.transform, "ModeIcon", _icons[IconKind.ModeDiamond], Color.white);
+            modeIcon.raycastTarget = false;
+            modeIcon.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            modeIcon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            modeIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            modeIcon.rectTransform.anchoredPosition = new Vector2(35f, 0f);
+            modeIcon.rectTransform.sizeDelta = new Vector2(34f, 34f);
 
-            _modeSubText = MakeText(pill.transform, "ModeWeapon", "开局武器：刀", 17, TextAnchor.MiddleCenter);
-            _modeSubText.color = GoldBright;
-            _modeSubText.rectTransform.anchoredPosition = new Vector2(0f, -15f);
-            _modeSubText.rectTransform.sizeDelta = new Vector2(280f, 24f);
+            var modeLabel = MakeText(pillGo.transform, "ModeLabel", "进入城市", 24, TextAnchor.MiddleLeft, FontStyle.Bold);
+            modeLabel.color = new Color(240f / 255f, 246f / 255f, 252f / 255f, 1f);
+            modeLabel.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            modeLabel.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            modeLabel.rectTransform.pivot = new Vector2(0f, 0.5f);
+            modeLabel.rectTransform.anchoredPosition = new Vector2(66f, 0f);
+            modeLabel.rectTransform.sizeDelta = new Vector2(210f, 40f);
+            AddTextShadow(modeLabel.gameObject, 1f, -2f, 0.80f);
 
-            // Large glowing circular START button overlapping bottom-right corner
-            var playGo = new GameObject("PlayCircleButton");
+            var pillBtn = pillGo.AddComponent<Button>();
+            pillBtn.targetGraphic = pillImg;
+            pillBtn.onClick.AddListener(OpenBackpack);
+
+            // Huge animated '开始' orb (360x360 with halo, 336 outer ring, rises halfway above bottom bar)
+            var playGo = new GameObject("StartPlayOrb");
             playGo.transform.SetParent(parent, false);
             var playRect = playGo.AddComponent<RectTransform>();
-            Place(playRect, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-30f, 16f), new Vector2(224f, 224f));
+            PlaceCenterFromBottomRight(playRect, 204f, 164f, 360f, 360f);
 
-            // Pulsing outer cyan glow halo
-            _playGlowRing = MakeSpriteImage(playGo.transform, "PlayGlowHalo", _glowSprite, new Color(0.14f, 0.78f, 0.96f, 0.52f));
-            _playGlowRing.raycastTarget = false;
-            _playGlowRing.rectTransform.sizeDelta = new Vector2(268f, 268f);
+            // 1. Breathing cyan outer halo
+            _playHaloImg = MakeSpriteImage(playGo.transform, "PlayHalo", _glowSprite,
+                new Color(60f / 255f, 185f / 255f, 235f / 255f, 0.34f));
+            _playHaloImg.raycastTarget = false;
+            _playHaloImg.rectTransform.sizeDelta = new Vector2(396f, 396f);
 
-            // Dark metallic base + outer gold ring
-            var baseDisc = playGo.AddComponent<Image>();
-            baseDisc.sprite = _circleSprite;
-            baseDisc.color = DarkBar;
+            // 2. Deep water-blue core + real-time rotating caustic water ripples (self-masked smooth SDF alpha, zero stencil)
+            var coreImg = MakeSpriteImage(playGo.transform, "PlayCore", _playCoreSprite, Color.white);
+            coreImg.raycastTarget = true;
+            coreImg.rectTransform.sizeDelta = new Vector2(276f, 276f);
 
-            var outerRing = MakeSpriteImage(playGo.transform, "OuterGoldRing", _ringSprite, GoldBright);
-            outerRing.raycastTarget = false;
-            Stretch(outerRing.rectTransform);
+            var rippleA = MakeSpriteImage(playGo.transform, "WaterRippleA", _playCausticSprite,
+                new Color(115f / 255f, 232f / 255f, 1f, 0.34f));
+            rippleA.raycastTarget = false;
+            rippleA.rectTransform.sizeDelta = new Vector2(272f, 272f);
+            _playRippleA = rippleA.rectTransform;
 
-            // Inner glowing cyan core + inner gold ring
-            var core = MakeSpriteImage(playGo.transform, "PlayCore", _circleSprite, CyanCore);
-            core.raycastTarget = false;
-            core.rectTransform.sizeDelta = new Vector2(182f, 182f);
+            var rippleB = MakeSpriteImage(playGo.transform, "WaterRippleB", _playCausticSprite,
+                new Color(80f / 255f, 210f / 255f, 1f, 0.24f));
+            rippleB.raycastTarget = false;
+            rippleB.rectTransform.sizeDelta = new Vector2(268f, 268f);
+            _playRippleB = rippleB.rectTransform;
 
-            var coreHighlight = MakeSpriteImage(core.transform, "CoreHighlight", _glowSprite, new Color(0.45f, 0.92f, 1f, 0.45f));
-            coreHighlight.raycastTarget = false;
-            coreHighlight.rectTransform.sizeDelta = new Vector2(168f, 168f);
+            // 3. Multi-ring gold/navy/cyan metallic bezel frame
+            var frameImg = MakeSpriteImage(playGo.transform, "PlayBezelFrame", _playFrameSprite, Color.white);
+            frameImg.raycastTarget = false;
+            Stretch(frameImg.rectTransform);
 
-            var innerRing = MakeSpriteImage(core.transform, "InnerGoldRing", _ringSprite, GoldPrimary);
-            innerRing.raycastTarget = false;
-            Stretch(innerRing.rectTransform);
-
-            var playText = MakeText(playGo.transform, "PlayLabel", "开始", 48, TextAnchor.MiddleCenter, FontStyle.Bold);
-            playText.color = TextPrimary;
+            // 4. Bold '开始' label
+            var playText = MakeText(playGo.transform, "PlayLabel", "开始", 56, TextAnchor.MiddleCenter, FontStyle.Bold);
+            playText.color = new Color(248f / 255f, 252f / 255f, 1f, 1f);
             Stretch(playText.rectTransform);
-            AddTextShadow(playText.gameObject);
+            AddTextShadow(playText.gameObject, 2f, -3f, 0.86f);
 
             var playBtn = playGo.AddComponent<Button>();
-            playBtn.targetGraphic = core;
+            playBtn.targetGraphic = coreImg;
             playBtn.onClick.AddListener(() => OnStartGame?.Invoke(_selectedWeaponId));
         }
 
@@ -810,16 +969,20 @@ namespace JpGame.UI
 
         private void RefreshDeviceStatus()
         {
-            if (_statusNetText == null) return;
-            var net = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork
-                ? "WiFi"
-                : Application.internetReachability == NetworkReachability.ReachableViaCarrierDataNetwork
-                    ? "4G/5G"
-                    : "离线";
-            var bat = SystemInfo.batteryLevel >= 0f
-                ? Mathf.RoundToInt(SystemInfo.batteryLevel * 100f) + "%"
-                : "--";
-            _statusNetText.text = net + "\n" + bat;
+            if (_statusNetText != null)
+            {
+                _statusNetText.text = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork
+                    ? "WiFi"
+                    : Application.internetReachability == NetworkReachability.ReachableViaCarrierDataNetwork
+                        ? "5G"
+                        : "离线";
+            }
+
+            if (_batteryFillRect != null)
+            {
+                var level = SystemInfo.batteryLevel >= 0f ? Mathf.Clamp(SystemInfo.batteryLevel, 0.18f, 1f) : 0.78f;
+                _batteryFillRect.anchorMax = new Vector2(level, 1f);
+            }
         }
 
         // ---- backpack state ---------------------------------------------------
@@ -852,12 +1015,8 @@ namespace JpGame.UI
             }
 
             var def = WeaponCatalog.Find(_selectedWeaponId);
-            if (def != null)
-            {
-                var text = "开局武器：" + def.displayName;
-                if (_selectedText != null) _selectedText.text = text;
-                if (_modeSubText != null) _modeSubText.text = text;
-            }
+            if (def != null && _selectedText != null)
+                _selectedText.text = "开局武器：" + def.displayName;
         }
 
         // ---- font & procedural UI sprites (0 extra disk assets) ---------------
@@ -883,34 +1042,73 @@ namespace JpGame.UI
             _ownsUiFont = false;
         }
 
-        private void BuildUiSprites()
+        private T TrackAsset<T>(T asset) where T : UnityEngine.Object
         {
-            _circleTex = CreateCircleTexture(64, false);
-            _circleSprite = Sprite.Create(_circleTex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
-
-            _ringTex = CreateCircleTexture(128, true);
-            _ringSprite = Sprite.Create(_ringTex, new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f));
-
-            _glowTex = CreateGlowTexture(64);
-            _glowSprite = Sprite.Create(_glowTex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
-
-            _topScrimTex = CreateVerticalGradientTexture(64, true);
-            _topScrimSprite = Sprite.Create(_topScrimTex, new Rect(0, 0, 2, 64), new Vector2(0.5f, 0.5f));
-
-            _bottomScrimTex = CreateVerticalGradientTexture(64, false);
-            _bottomScrimSprite = Sprite.Create(_bottomScrimTex, new Rect(0, 0, 2, 64), new Vector2(0.5f, 0.5f));
+            if (asset != null) _ownedAssets.Add(asset);
+            return asset;
         }
 
-        private static Texture2D CreateCircleTexture(int size, bool ringOnly)
+        private Sprite ToSprite(Texture2D tex)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            TrackAsset(tex);
+            return TrackAsset(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect));
+        }
+
+        private void BuildUiSprites()
+        {
+            _circleSprite = ToSprite(CreateCircleTexture(64, false));
+            _ringSprite = ToSprite(CreateCircleTexture(128, true));
+            _glowSprite = ToSprite(CreateGlowTexture(64));
+            _topScrimSprite = ToSprite(CreateVerticalGradientTexture(64, true));
+            _bottomScrimSprite = ToSprite(CreateVerticalGradientTexture(64, false));
+            _bannerFadeSprite = ToSprite(CreateBannerHorizontalFadeTexture(128));
+
+            _scifiBtnPrimarySprite = ToSprite(CreateSciFiChamferButtonTexture(
+                684, 106, 22,
+                new Color(10f / 255f, 22f / 255f, 34f / 255f, 1f),
+                new Color(18f / 255f, 40f / 255f, 56f / 255f, 1f),
+                216f / 255f,
+                new Color(56f / 255f, 226f / 255f, 255f / 255f, 1f),
+                245f / 255f, 1.0f));
+
+            _scifiBtnGlassSprite = ToSprite(CreateSciFiChamferButtonTexture(
+                684, 106, 22,
+                new Color(12f / 255f, 26f / 255f, 40f / 255f, 1f),
+                new Color(16f / 255f, 34f / 255f, 52f / 255f, 1f),
+                106f / 255f,
+                new Color(96f / 255f, 208f / 255f, 245f / 255f, 1f),
+                210f / 255f, 0.72f));
+
+            _shieldSprite = ToSprite(CreateLevelShieldTexture(88, 100));
+            _modePillSprite = ToSprite(CreateModePillTexture(294, 58));
+            _playFrameSprite = ToSprite(CreatePlayFrameTexture(360));
+            _playCoreSprite = ToSprite(CreatePlayCoreTexture(276));
+            _playCausticSprite = ToSprite(CreatePlayCausticTexture(192));
+
+            foreach (IconKind kind in Enum.GetValues(typeof(IconKind)))
+            {
+                var sz = kind == IconKind.EventChest ? 96 : 64;
+                _icons[kind] = ToSprite(CreateVectorIconTexture(kind, sz));
+            }
+        }
+
+        // ---- procedural texture generators ------------------------------------
+
+        private static Texture2D MakeRgbaTex(int w, int h)
+        {
+            return new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
+        }
+
+        private static Texture2D CreateCircleTexture(int size, bool ringOnly)
+        {
+            var tex = MakeRgbaTex(size, size);
             var pixels = new Color[size * size];
             var half = (size - 1) * 0.5f;
-            var aa = 2.2f / size;
+            var aa = 2.4f / size;
 
             for (var y = 0; y < size; y++)
             {
@@ -923,7 +1121,7 @@ namespace JpGame.UI
                     if (ringOnly)
                     {
                         var outer = Mathf.Clamp01((1f - r) / aa);
-                        var inner = Mathf.Clamp01((r - 0.90f) / aa);
+                        var inner = Mathf.Clamp01((r - 0.91f) / aa);
                         a = outer * inner;
                     }
                     else
@@ -940,11 +1138,7 @@ namespace JpGame.UI
 
         private static Texture2D CreateGlowTexture(int size)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
+            var tex = MakeRgbaTex(size, size);
             var pixels = new Color[size * size];
             var half = (size - 1) * 0.5f;
             for (var y = 0; y < size; y++)
@@ -954,7 +1148,7 @@ namespace JpGame.UI
                 {
                     var nx = (x - half) / half;
                     var d = Mathf.Sqrt(nx * nx + ny * ny);
-                    var a = Mathf.Pow(Mathf.Clamp01(1f - d), 1.8f);
+                    var a = Mathf.Pow(Mathf.Clamp01(1f - d), 1.9f);
                     pixels[y * size + x] = new Color(1f, 1f, 1f, a);
                 }
             }
@@ -965,16 +1159,12 @@ namespace JpGame.UI
 
         private static Texture2D CreateVerticalGradientTexture(int height, bool opaqueAtTop)
         {
-            var tex = new Texture2D(2, height, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
+            var tex = MakeRgbaTex(2, height);
             var pixels = new Color[2 * height];
             for (var y = 0; y < height; y++)
             {
                 var t = (float)y / (height - 1);
-                var a = opaqueAtTop ? t * t : (1f - t) * (1f - t);
+                var a = opaqueAtTop ? Mathf.Pow(t, 1.55f) : Mathf.Pow(1f - t, 1.55f);
                 var c = new Color(1f, 1f, 1f, a);
                 pixels[y * 2] = c;
                 pixels[y * 2 + 1] = c;
@@ -982,6 +1172,633 @@ namespace JpGame.UI
             tex.SetPixels(pixels);
             tex.Apply(false, true);
             return tex;
+        }
+
+        private static Texture2D CreateBannerHorizontalFadeTexture(int width)
+        {
+            var tex = MakeRgbaTex(width, 2);
+            var pixels = new Color[width * 2];
+            for (var x = 0; x < width; x++)
+            {
+                var u = (float)x / (width - 1);
+                // Solid navy on left (0..0.06), smooth fade to transparent by 0.56
+                var reveal = Mathf.Pow(Mathf.Clamp01((u - 0.06f) / 0.50f), 1.25f);
+                var c = new Color(1f, 1f, 1f, 1f - reveal);
+                pixels[x] = c;
+                pixels[width + x] = c;
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Renders the approved v4 sci-fi chamfered/angled neon login button:
+        /// 45-deg cut corners (18px TL/BR, 7px TR/BL), soft outer neon bloom,
+        /// vertical tech gradient fill with subtle bottom sheen, crisp neon outline,
+        /// bright corner specular lines, and left/right slanted tech pips.
+        /// </summary>
+        private static Texture2D CreateSciFiChamferButtonTexture(
+            int cw, int ch, int pad,
+            Color fillTop, Color fillBot, float fillAlpha,
+            Color neon, float borderAlpha, float glowStrength)
+        {
+            var tex = MakeRgbaTex(cw, ch);
+            var pixels = new Color[cw * ch];
+
+            var bw = cw - pad * 2f;
+            var bh = ch - pad * 2f;
+            var hx = bw * 0.5f;
+            var hy = bh * 0.5f;
+            var cx = (cw - 1) * 0.5f;
+            var cy = (ch - 1) * 0.5f;
+            const float cutBig = 18f;
+            const float cutSm = 7f;
+            const float invSqrt2 = 0.70710678f;
+
+            var bright = new Color(
+                Mathf.Min(1f, neon.r + 0.35f),
+                Mathf.Min(1f, neon.g + 0.29f),
+                Mathf.Min(1f, neon.b + 0.22f), 1f);
+
+            for (var py = 0; py < ch; py++)
+            {
+                // Unity y=0 is bottom; map to dy > 0 at top
+                var dy = py - cy;
+                var vTopToBot = Mathf.Clamp01((hy - dy) / bh);
+
+                for (var px = 0; px < cw; px++)
+                {
+                    var dx = px - cx;
+
+                    // Exact signed distance to asymmetric chamfered octagon
+                    var dBox = Mathf.Max(Mathf.Abs(dx) - hx, Mathf.Abs(dy) - hy);
+                    // TL corner: (-hx, +hy) big cut; BR corner: (+hx, -hy) big cut
+                    var dTl = ((-dx + dy) - (hx + hy - cutBig)) * invSqrt2;
+                    var dBr = ((dx - dy) - (hx + hy - cutBig)) * invSqrt2;
+                    // TR corner: (+hx, +hy) small cut; BL corner: (-hx, -hy) small cut
+                    var dTr = ((dx + dy) - (hx + hy - cutSm)) * invSqrt2;
+                    var dBl = ((-dx - dy) - (hx + hy - cutSm)) * invSqrt2;
+
+                    var sd = Mathf.Max(dBox, Mathf.Max(Mathf.Max(dTl, dBr), Mathf.Max(dTr, dBl)));
+
+                    // 1. Outer neon glow
+                    var outCol = new Color(0f, 0f, 0f, 0f);
+                    var glowDist = Mathf.Abs(sd);
+                    var glowA = Mathf.Exp(-(glowDist * glowDist) / 72f) * 0.52f * glowStrength;
+                    if (glowA > 0.002f)
+                        outCol = AlphaOver(outCol, new Color(neon.r, neon.g, neon.b, glowA));
+
+                    // 2. Interior gradient fill + bottom neon bounce
+                    var insideCov = Mathf.Clamp01(0.5f - sd);
+                    if (insideCov > 0.001f)
+                    {
+                        var f = Color.Lerp(fillTop, fillBot, vTopToBot);
+                        var nx = dx / hx;
+                        var sheen = Mathf.Exp(-(nx * nx) * 3.2f) * Mathf.Pow(vTopToBot, 2.2f) * 0.24f * glowStrength;
+                        f.r = Mathf.Clamp01(f.r + neon.r * sheen);
+                        f.g = Mathf.Clamp01(f.g + neon.g * sheen);
+                        f.b = Mathf.Clamp01(f.b + neon.b * sheen);
+                        f.a = fillAlpha * insideCov;
+                        outCol = AlphaOver(outCol, f);
+                    }
+
+                    // 3. Crisp 2px neon outline
+                    var borderCov = Mathf.Clamp01(1.35f - Mathf.Abs(sd));
+                    if (borderCov > 0.001f)
+                        outCol = AlphaOver(outCol, new Color(neon.r, neon.g, neon.b, borderAlpha * borderCov));
+
+                    // 4. Bright diagonal corner specular highlights (TL & BR)
+                    var isTlHighlight = (dx < -hx + cutBig + 52f && dy > hy - cutBig - 2f && Mathf.Abs(sd) < 1.8f);
+                    var isBrHighlight = (dx > hx - cutBig - 52f && dy < -hy + cutBig + 2f && Mathf.Abs(sd) < 1.8f);
+                    if (isTlHighlight || isBrHighlight)
+                    {
+                        var hiCov = Mathf.Clamp01(1.8f - Mathf.Abs(sd));
+                        outCol = AlphaOver(outCol, new Color(bright.r, bright.g, bright.b, hiCov));
+                    }
+
+                    // 5. Left & right inner slanted parallelogram tech pips
+                    if (Mathf.Abs(dy) <= 7.5f)
+                    {
+                        var slant = dy * (5f / 14f);
+                        var pipLeft = Mathf.Abs((dx + hx - 18.5f) - slant) <= 3.2f;
+                        var pipRight = Mathf.Abs((dx - hx + 18.5f) - slant) <= 3.2f;
+                        if (pipLeft || pipRight)
+                            outCol = AlphaOver(outCol, new Color(neon.r, neon.g, neon.b, 0.82f * glowStrength));
+                    }
+
+                    pixels[py * cw + px] = outCol;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateLevelShieldTexture(int w, int h)
+        {
+            var tex = MakeRgbaTex(w, h);
+            var pixels = new Color[w * h];
+            var fillCol = new Color(36f / 255f, 62f / 255f, 92f / 255f, 0.96f);
+            var borderCol = new Color(212f / 255f, 196f / 255f, 152f / 255f, 1f);
+
+            // Shield polygon in normalized [-1, 1] space (y up)
+            var poly = new[]
+            {
+                new Vector2(-0.78f,  0.84f),
+                new Vector2( 0.78f,  0.84f),
+                new Vector2( 0.78f, -0.14f),
+                new Vector2( 0.00f, -0.88f),
+                new Vector2(-0.78f, -0.14f),
+            };
+
+            for (var y = 0; y < h; y++)
+            {
+                var ny = (y / (float)(h - 1)) * 2f - 1f;
+                for (var x = 0; x < w; x++)
+                {
+                    var nx = (x / (float)(w - 1)) * 2f - 1f;
+                    var p = new Vector2(nx, ny);
+                    var sd = SdPolygon(p, poly);
+                    var sdSh = SdPolygon(p - new Vector2(0.06f, -0.07f), poly);
+                    var c = new Color(0f, 0f, 0f, 0f);
+                    var shCov = Mathf.Clamp01((-sdSh) * 18f);
+                    if (shCov > 0.001f) c = AlphaOver(c, new Color(0f, 0f, 0f, 0.45f * shCov));
+                    var inCov = Mathf.Clamp01((-sd) * 26f);
+                    if (inCov > 0.001f) c = AlphaOver(c, new Color(fillCol.r, fillCol.g, fillCol.b, fillCol.a * inCov));
+                    var bdCov = Mathf.Clamp01((0.09f - Mathf.Abs(sd)) * 26f);
+                    if (bdCov > 0.001f) c = AlphaOver(c, new Color(borderCol.r, borderCol.g, borderCol.b, bdCov));
+                    pixels[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateModePillTexture(int w, int h)
+        {
+            var tex = MakeRgbaTex(w, h);
+            var pixels = new Color[w * h];
+            var hx = w * 0.5f - 2f;
+            var hy = h * 0.5f - 2f;
+            var rad = hy;
+            var cx = (w - 1) * 0.5f;
+            var cy = (h - 1) * 0.5f;
+            var fillCol = new Color(12f / 255f, 34f / 255f, 54f / 255f, 0.88f);
+            var borderCol = new Color(58f / 255f, 168f / 255f, 212f / 255f, 0.92f);
+
+            for (var y = 0; y < h; y++)
+            {
+                var dy = y - cy;
+                for (var x = 0; x < w; x++)
+                {
+                    var dx = x - cx;
+                    var sd = SdRoundedBox(new Vector2(dx, dy), new Vector2(hx, hy), rad);
+                    var c = new Color(0f, 0f, 0f, 0f);
+                    var inCov = Mathf.Clamp01(0.5f - sd);
+                    if (inCov > 0.001f) c = AlphaOver(c, new Color(fillCol.r, fillCol.g, fillCol.b, fillCol.a * inCov));
+                    var bdCov = Mathf.Clamp01(1.3f - Mathf.Abs(sd));
+                    if (bdCov > 0.001f) c = AlphaOver(c, new Color(borderCol.r, borderCol.g, borderCol.b, borderCol.a * bdCov));
+                    pixels[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreatePlayFrameTexture(int d)
+        {
+            var tex = MakeRgbaTex(d, d);
+            var pixels = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+
+            var goldOuter = new Color(196f / 255f, 168f / 255f, 108f / 255f, 0.98f);
+            var darkSpacer = new Color(12f / 255f, 22f / 255f, 34f / 255f, 0.96f);
+            var goldInner = new Color(228f / 255f, 206f / 255f, 148f / 255f, 1f);
+            var cyanRim = new Color(110f / 255f, 225f / 255f, 255f / 255f, 0.86f);
+
+            for (var y = 0; y < d; y++)
+            {
+                var dy = y - half;
+                for (var x = 0; x < d; x++)
+                {
+                    var dx = x - half;
+                    var r = Mathf.Sqrt(dx * dx + dy * dy);
+                    var c = new Color(0f, 0f, 0f, 0f);
+
+                    var spacer = BandMask(r, 148f, 164f, 1.5f);
+                    if (spacer > 0.001f) c = AlphaOver(c, new Color(darkSpacer.r, darkSpacer.g, darkSpacer.b, darkSpacer.a * spacer));
+
+                    var outer = BandMask(r, 163.5f, 168.5f, 1.5f);
+                    if (outer > 0.001f) c = AlphaOver(c, new Color(goldOuter.r, goldOuter.g, goldOuter.b, goldOuter.a * outer));
+
+                    var inner = BandMask(r, 143.5f, 149.0f, 1.5f);
+                    if (inner > 0.001f) c = AlphaOver(c, new Color(goldInner.r, goldInner.g, goldInner.b, goldInner.a * inner));
+
+                    var cyan = BandMask(r, 137.0f, 140.5f, 1.5f);
+                    if (cyan > 0.001f) c = AlphaOver(c, new Color(cyanRim.r, cyanRim.g, cyanRim.b, cyanRim.a * cyan));
+
+                    pixels[y * d + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreatePlayCoreTexture(int d)
+        {
+            var tex = MakeRgbaTex(d, d);
+            var pixels = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+
+            for (var y = 0; y < d; y++)
+            {
+                var dy = y - half; // +y is top
+                for (var x = 0; x < d; x++)
+                {
+                    var dx = x - half;
+                    var dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    var rn = Mathf.Clamp01(dist / half);
+                    var rimDark = Mathf.Clamp01(1f - Mathf.Pow(rn, 2.3f));
+                    // Lower-center cyan glow + upper-rim specular arc
+                    var sheen = Mathf.Exp(-((dx / (half * 0.66f)) * (dx / (half * 0.66f)) +
+                                            ((dy + half * 0.27f) / (half * 0.50f)) * ((dy + half * 0.27f) / (half * 0.50f))));
+                    var arcGlow = Mathf.Exp(-Mathf.Pow((dist - half * 0.88f) / (half * 0.08f), 2f)) *
+                                  Mathf.Clamp01(dy / (half * 0.88f));
+
+                    var r = (10f + 48f * sheen + 22f * rimDark + 110f * arcGlow) / 255f;
+                    var g = (88f + 135f * sheen + 46f * rimDark + 165f * arcGlow) / 255f;
+                    var b = (158f + 92f * sheen + 42f * rimDark + 180f * arcGlow) / 255f;
+                    var a = Mathf.Clamp01((half - dist) / 1.5f);
+                    pixels[y * d + x] = new Color(Mathf.Clamp01(r), Mathf.Clamp01(g), Mathf.Clamp01(b), a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreatePlayCausticTexture(int d)
+        {
+            var tex = MakeRgbaTex(d, d);
+            var pixels = new Color[d * d];
+            var half = (d - 1) * 0.5f;
+
+            for (var y = 0; y < d; y++)
+            {
+                var dy = y - half;
+                for (var x = 0; x < d; x++)
+                {
+                    var dx = x - half;
+                    var dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    var rn = Mathf.Clamp01(dist / half);
+                    var ang = Mathf.Atan2(dy, dx);
+                    var w1 = Mathf.Sin(rn * 12.5f + Mathf.Cos(ang * 3f));
+                    var w2 = Mathf.Cos(dx * 0.075f + dy * 0.055f) * Mathf.Sin(dx * 0.05f - dy * 0.08f);
+                    var wave = Mathf.Clamp01(0.45f + 0.35f * w1 + 0.28f * w2);
+                    var fade = Mathf.Clamp01(1f - Mathf.Pow(rn, 2.2f));
+                    pixels[y * d + x] = new Color(1f, 1f, 1f, Mathf.Pow(wave, 1.5f) * fade);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Analytic SDF vector icon rasterizer (crisp anti-aliased icons matching v4 preview).
+        /// Monochrome icons output pure white so Image.color tints them cleanly;
+        /// multi-tone icons (Diamond, Core, EventChest, ModeDiamond) output their full palette.
+        /// </summary>
+        private static Texture2D CreateVectorIconTexture(IconKind kind, int s)
+        {
+            var tex = MakeRgbaTex(s, s);
+            var pixels = new Color[s * s];
+            var aa = 2.4f / s;
+            var darkCut = new Color(18f / 255f, 26f / 255f, 38f / 255f, 1f);
+
+            for (var py = 0; py < s; py++)
+            {
+                // Normalized [-1, 1] with +y UP
+                var ny = (py / (float)(s - 1)) * 2f - 1f;
+                for (var px = 0; px < s; px++)
+                {
+                    var nx = (px / (float)(s - 1)) * 2f - 1f;
+                    var p = new Vector2(nx, ny);
+                    pixels[py * s + px] = SampleIconPixel(kind, p, aa, darkCut);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static readonly Vector2[] ChatTailPoly =
+            { new Vector2(-0.36f, -0.36f), new Vector2(-0.50f, -0.74f), new Vector2(-0.06f, -0.36f) };
+        private static readonly Vector2[] EventHexPoly =
+        {
+            new Vector2(0f, 0.84f), new Vector2(0.68f, 0.48f), new Vector2(0.60f, -0.52f),
+            new Vector2(0f, -0.84f), new Vector2(-0.60f, -0.52f), new Vector2(-0.68f, 0.48f)
+        };
+        private static readonly Vector2[] EventLidPoly =
+            { new Vector2(0f, 0.76f), new Vector2(0.56f, 0.46f), new Vector2(0f, 0.16f), new Vector2(-0.56f, 0.46f) };
+        private static readonly Vector2[] ShopCoinCenters =
+        {
+            new Vector2(-0.28f, -0.36f), new Vector2(-0.28f, -0.08f), new Vector2(-0.28f, 0.20f),
+            new Vector2( 0.30f, -0.20f), new Vector2( 0.30f,  0.08f), new Vector2( 0.30f, 0.36f),
+        };
+        private static readonly Vector2[] RankCrestPoly =
+        {
+            new Vector2(0f, 0.62f), new Vector2(0.52f, 0.34f), new Vector2(0.38f, -0.36f),
+            new Vector2(0f, -0.72f), new Vector2(-0.38f, -0.36f), new Vector2(-0.52f, 0.34f)
+        };
+        private static readonly Vector2[] RankWingLPoly =
+            { new Vector2(-0.82f, 0.44f), new Vector2(-0.52f, 0.34f), new Vector2(-0.48f, -0.06f), new Vector2(-0.74f, 0.08f) };
+        private static readonly Vector2[] RankWingRPoly =
+            { new Vector2(0.82f, 0.44f), new Vector2(0.52f, 0.34f), new Vector2(0.48f, -0.06f), new Vector2(0.74f, 0.08f) };
+        private static readonly Vector2[] BagBodyPoly =
+        {
+            new Vector2(-0.60f, 0.52f), new Vector2(0.60f, 0.52f),
+            new Vector2(0.52f, -0.64f), new Vector2(-0.52f, -0.64f)
+        };
+        private static readonly Vector2[] BagFlapPoly =
+            { new Vector2(-0.36f, 0.52f), new Vector2(0f, -0.08f), new Vector2(0.36f, 0.52f) };
+
+        private static Color SampleIconPixel(IconKind kind, Vector2 p, float aa, Color darkCut)
+        {
+            switch (kind)
+            {
+                case IconKind.Globe:
+                {
+                    var dOuter = Mathf.Abs(p.magnitude - 0.70f) - 0.065f;
+                    var dMerid = Mathf.Abs(new Vector2(p.x / 0.48f, p.y).magnitude - 0.70f) * 0.65f - 0.05f;
+                    var dEq = SdSegment(p, new Vector2(-0.70f, 0f), new Vector2(0.70f, 0f)) - 0.05f;
+                    var dLat1 = p.magnitude < 0.70f ? Mathf.Abs(p.y - 0.34f) - 0.042f : 1f;
+                    var dLat2 = p.magnitude < 0.70f ? Mathf.Abs(p.y + 0.34f) - 0.042f : 1f;
+                    var d = Mathf.Min(Mathf.Min(dOuter, dMerid), Mathf.Min(dEq, Mathf.Min(dLat1, dLat2)));
+                    return new Color(1f, 1f, 1f, SmoothAlpha(d, aa));
+                }
+                case IconKind.Wrench:
+                {
+                    // Diagonal shaft + notched head at top-left
+                    var shaft = SdSegment(p, new Vector2(-0.40f, 0.40f), new Vector2(0.56f, -0.56f)) - 0.12f;
+                    var head = (p - new Vector2(-0.42f, 0.42f)).magnitude - 0.30f;
+                    var notch = SdRoundedBox(Rotate(p - new Vector2(-0.56f, 0.56f), 0.7854f), new Vector2(0.11f, 0.24f), 0.02f);
+                    var d = Mathf.Min(shaft, Mathf.Max(head, -notch));
+                    return new Color(1f, 1f, 1f, SmoothAlpha(d, aa));
+                }
+                case IconKind.Gear:
+                {
+                    var r = p.magnitude;
+                    var ang = Mathf.Atan2(p.y, p.x);
+                    var teeth = Mathf.Abs(Mathf.Cos(ang * 4f));
+                    var outerR = 0.64f + (teeth > 0.72f ? 0.16f : 0f);
+                    var d = Mathf.Max(r - outerR, 0.30f - r);
+                    return new Color(1f, 1f, 1f, SmoothAlpha(d, aa * 1.4f));
+                }
+                case IconKind.Mail:
+                {
+                    var body = SdRoundedBox(p, new Vector2(0.72f, 0.52f), 0.08f);
+                    var v1 = SdSegment(p, new Vector2(-0.68f, 0.46f), new Vector2(0f, -0.06f)) - 0.065f;
+                    var v2 = SdSegment(p, new Vector2(0.68f, 0.46f), new Vector2(0f, -0.06f)) - 0.065f;
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(body, aa));
+                    var cut = SmoothAlpha(Mathf.Min(v1, v2), aa) * c.a;
+                    if (cut > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, cut));
+                    return c;
+                }
+                case IconKind.Clipboard:
+                {
+                    var board = SdRoundedBox(p - new Vector2(0f, -0.05f), new Vector2(0.58f, 0.68f), 0.10f);
+                    var clip = SdRoundedBox(p - new Vector2(0f, 0.66f), new Vector2(0.28f, 0.14f), 0.05f);
+                    var body = Mathf.Min(board, clip);
+                    var chk1 = SdSegment(p, new Vector2(-0.30f, -0.06f), new Vector2(-0.06f, -0.30f)) - 0.07f;
+                    var chk2 = SdSegment(p, new Vector2(-0.06f, -0.30f), new Vector2(0.36f, 0.22f)) - 0.07f;
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(body, aa));
+                    var cut = SmoothAlpha(Mathf.Min(chk1, chk2), aa) * c.a;
+                    if (cut > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, cut));
+                    return c;
+                }
+                case IconKind.Chat:
+                {
+                    var box = SdRoundedBox(p - new Vector2(0f, 0.12f), new Vector2(0.72f, 0.50f), 0.14f);
+                    var tail = SdPolygon(p, ChatTailPoly);
+                    var body = Mathf.Min(box, tail);
+                    var d1 = (p - new Vector2(-0.32f, 0.12f)).magnitude - 0.085f;
+                    var d2 = (p - new Vector2(0.00f, 0.12f)).magnitude - 0.085f;
+                    var d3 = (p - new Vector2(0.32f, 0.12f)).magnitude - 0.085f;
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(body, aa));
+                    var cut = SmoothAlpha(Mathf.Min(d1, Mathf.Min(d2, d3)), aa) * c.a;
+                    if (cut > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, cut));
+                    return c;
+                }
+                case IconKind.Friends:
+                {
+                    var h1 = (p - new Vector2(-0.30f, 0.36f)).magnitude - 0.24f;
+                    var b1 = Mathf.Max(new Vector2((p.x + 0.30f) / 1.15f, p.y + 0.50f).magnitude - 0.42f, -0.50f - p.y);
+                    var h2 = (p - new Vector2(0.32f, 0.26f)).magnitude - 0.20f;
+                    var b2 = Mathf.Max(new Vector2((p.x - 0.32f) / 1.10f, p.y + 0.52f).magnitude - 0.36f, -0.52f - p.y);
+                    var d = Mathf.Min(Mathf.Min(h1, b1), Mathf.Min(h2, b2));
+                    return new Color(1f, 1f, 1f, SmoothAlpha(d, aa));
+                }
+                case IconKind.Diamond:
+                {
+                    var dOuter = SdDiamond(p, 0.66f, 0.84f);
+                    var dInner = SdDiamond(p, 0.34f, 0.50f);
+                    var c = new Color(74f / 255f, 218f / 255f, 1f, SmoothAlpha(dOuter, aa));
+                    var innerA = SmoothAlpha(dInner, aa);
+                    if (innerA > 0.001f) c = AlphaOver(c, new Color(195f / 255f, 248f / 255f, 1f, innerA));
+                    return c;
+                }
+                case IconKind.Core:
+                {
+                    var dRing = Mathf.Abs(p.magnitude - 0.66f) - 0.075f;
+                    var dDia = Mathf.Abs(SdDiamond(p, 0.44f, 0.50f)) - 0.06f;
+                    var a = SmoothAlpha(Mathf.Min(dRing, dDia), aa);
+                    return new Color(230f / 255f, 202f / 255f, 136f / 255f, a);
+                }
+                case IconKind.Plus:
+                {
+                    var v = SdSegment(p, new Vector2(0f, -0.62f), new Vector2(0f, 0.62f)) - 0.11f;
+                    var h = SdSegment(p, new Vector2(-0.62f, 0f), new Vector2(0.62f, 0f)) - 0.11f;
+                    return new Color(1f, 1f, 1f, SmoothAlpha(Mathf.Min(v, h), aa));
+                }
+                case IconKind.EventChest:
+                {
+                    var dHex = SdPolygon(p, EventHexPoly);
+                    var dLid = SdPolygon(p, EventLidPoly);
+                    var dGem = SdDiamond(p - new Vector2(0f, -0.18f), 0.26f, 0.34f);
+
+                    var c = new Color(0f, 0f, 0f, 0f);
+                    var bodyA = SmoothAlpha(dHex, aa);
+                    if (bodyA > 0.001f) c = AlphaOver(c, new Color(24f / 255f, 34f / 255f, 52f / 255f, 0.96f * bodyA));
+                    var lidA = SmoothAlpha(dLid, aa);
+                    if (lidA > 0.001f) c = AlphaOver(c, new Color(242f / 255f, 226f / 255f, 178f / 255f, lidA));
+                    var gemA = SmoothAlpha(dGem, aa);
+                    if (gemA > 0.001f) c = AlphaOver(c, new Color(84f / 255f, 214f / 255f, 1f, gemA));
+                    var gemBd = SmoothAlpha(Mathf.Abs(dGem) - 0.035f, aa);
+                    if (gemBd > 0.001f) c = AlphaOver(c, new Color(235f / 255f, 215f / 255f, 155f / 255f, gemBd));
+                    var bdA = SmoothAlpha(Mathf.Abs(dHex) - 0.06f, aa);
+                    if (bdA > 0.001f) c = AlphaOver(c, new Color(218f / 255f, 190f / 255f, 128f / 255f, bdA));
+                    return c;
+                }
+                case IconKind.ModeDiamond:
+                {
+                    var box = SdRoundedBox(p, new Vector2(0.72f, 0.72f), 0.18f);
+                    var dia = SdDiamond(p, 0.44f, 0.48f);
+                    var c = new Color(0f, 0f, 0f, 0f);
+                    var bgA = SmoothAlpha(box, aa);
+                    if (bgA > 0.001f) c = AlphaOver(c, new Color(18f / 255f, 56f / 255f, 84f / 255f, 0.92f * bgA));
+                    var bdA = SmoothAlpha(Mathf.Abs(box) - 0.06f, aa);
+                    if (bdA > 0.001f) c = AlphaOver(c, new Color(105f / 255f, 205f / 255f, 245f / 255f, bdA));
+                    var diaA = SmoothAlpha(dia, aa);
+                    if (diaA > 0.001f) c = AlphaOver(c, new Color(130f / 255f, 225f / 255f, 1f, diaA));
+                    return c;
+                }
+                case IconKind.NavShop:
+                {
+                    // Two stacked coin columns
+                    var c = new Color(0f, 0f, 0f, 0f);
+                    for (var i = 0; i < ShopCoinCenters.Length; i++)
+                    {
+                        var q = p - ShopCoinCenters[i];
+                        var e = new Vector2(q.x / 0.36f, q.y / 0.16f).magnitude - 1f;
+                        var a = SmoothAlpha(e * 0.22f, aa);
+                        var rim = SmoothAlpha(Mathf.Abs(e * 0.22f) - 0.025f, aa);
+                        if (a > 0.001f) c = AlphaOver(c, new Color(1f, 1f, 1f, a));
+                        if (rim > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, rim * 0.85f));
+                    }
+                    return c;
+                }
+                case IconKind.NavCollection:
+                {
+                    var card = SdRoundedBox(p, new Vector2(0.56f, 0.72f), 0.10f);
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(card, aa));
+                    var ang = Mathf.Atan2(p.y, p.x);
+                    var starR = 0.24f + 0.14f * Mathf.Cos(5f * (ang - Mathf.PI * 0.5f));
+                    var cut = SmoothAlpha(p.magnitude - starR, aa) * c.a;
+                    if (cut > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, cut));
+                    return c;
+                }
+                case IconKind.NavLoadout:
+                {
+                    var blade = SdSegment(p, new Vector2(0f, 0.76f), new Vector2(0f, -0.46f)) - 0.095f;
+                    var guard = SdSegment(p, new Vector2(-0.34f, -0.32f), new Vector2(0.34f, -0.32f)) - 0.075f;
+                    var hilt = SdSegment(p, new Vector2(0f, -0.32f), new Vector2(0f, -0.74f)) - 0.075f;
+                    var l1 = SdSegment(p, new Vector2(-0.56f, 0.44f), new Vector2(-0.56f, -0.26f)) - 0.07f;
+                    var l2 = SdSegment(p, new Vector2(-0.56f, -0.26f), new Vector2(-0.28f, -0.56f)) - 0.07f;
+                    var r1 = SdSegment(p, new Vector2(0.56f, 0.44f), new Vector2(0.56f, -0.26f)) - 0.07f;
+                    var r2 = SdSegment(p, new Vector2(0.56f, -0.26f), new Vector2(0.28f, -0.56f)) - 0.07f;
+                    var d = Mathf.Min(Mathf.Min(blade, Mathf.Min(guard, hilt)), Mathf.Min(Mathf.Min(l1, l2), Mathf.Min(r1, r2)));
+                    return new Color(1f, 1f, 1f, SmoothAlpha(d, aa));
+                }
+                case IconKind.NavRank:
+                {
+                    var crest = SdPolygon(p, RankCrestPoly);
+                    var wl = SdPolygon(p, RankWingLPoly);
+                    var wr = SdPolygon(p, RankWingRPoly);
+                    var body = Mathf.Min(crest, Mathf.Min(wl, wr));
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(body, aa));
+                    var hole = SmoothAlpha((p - new Vector2(0f, 0.04f)).magnitude - 0.22f, aa) * c.a;
+                    if (hole > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, hole));
+                    return c;
+                }
+                case IconKind.NavBag:
+                {
+                    var bag = SdPolygon(p, BagBodyPoly);
+                    var flap = SdPolygon(p, BagFlapPoly);
+                    var clasp = SdDiamond(p - new Vector2(0f, 0.04f), 0.18f, 0.24f);
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(bag, aa));
+                    var flapA = SmoothAlpha(flap, aa) * c.a;
+                    if (flapA > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, flapA));
+                    var clA = SmoothAlpha(clasp, aa);
+                    if (clA > 0.001f) c = AlphaOver(c, new Color(1f, 1f, 1f, clA));
+                    return c;
+                }
+                case IconKind.NavMission:
+                {
+                    var scroll = SdRoundedBox(p - new Vector2(0.04f, 0.02f), new Vector2(0.54f, 0.60f), 0.10f);
+                    var roll = SdRoundedBox(p - new Vector2(-0.14f, -0.52f), new Vector2(0.52f, 0.16f), 0.10f);
+                    var c = new Color(1f, 1f, 1f, SmoothAlpha(Mathf.Min(scroll, roll), aa));
+                    var ln1 = SdSegment(p, new Vector2(-0.26f, 0.24f), new Vector2(0.34f, 0.24f)) - 0.06f;
+                    var ln2 = SdSegment(p, new Vector2(-0.26f, -0.06f), new Vector2(0.22f, -0.06f)) - 0.06f;
+                    var cut = SmoothAlpha(Mathf.Min(ln1, ln2), aa) * c.a;
+                    if (cut > 0.001f) c = AlphaOver(c, new Color(darkCut.r, darkCut.g, darkCut.b, cut));
+                    return c;
+                }
+                default:
+                    return Color.clear;
+            }
+        }
+
+        // ---- SDF math helpers -------------------------------------------------
+
+        private static float SmoothAlpha(float sd, float aa) => Mathf.Clamp01(0.5f - sd / aa);
+
+        private static float BandMask(float r, float rMin, float rMax, float aa)
+        {
+            return Mathf.Clamp01((r - rMin) / aa) * Mathf.Clamp01((rMax - r) / aa);
+        }
+
+        private static Vector2 Rotate(Vector2 p, float rad)
+        {
+            var c = Mathf.Cos(rad);
+            var s = Mathf.Sin(rad);
+            return new Vector2(p.x * c - p.y * s, p.x * s + p.y * c);
+        }
+
+        private static float SdRoundedBox(Vector2 p, Vector2 b, float r)
+        {
+            var q = new Vector2(Mathf.Abs(p.x) - b.x + r, Mathf.Abs(p.y) - b.y + r);
+            return Mathf.Min(Mathf.Max(q.x, q.y), 0f) +
+                   new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude - r;
+        }
+
+        private static float SdSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var pa = p - a;
+            var ba = b - a;
+            var h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(1e-6f, Vector2.Dot(ba, ba)));
+            return (pa - ba * h).magnitude;
+        }
+
+        private static float SdDiamond(Vector2 p, float rx, float ry)
+        {
+            var ax = Mathf.Abs(p.x) / rx;
+            var ay = Mathf.Abs(p.y) / ry;
+            return (ax + ay - 1f) * Mathf.Min(rx, ry) * 0.70710678f;
+        }
+
+        private static float SdPolygon(Vector2 p, Vector2[] v)
+        {
+            var d = Vector2.Dot(p - v[0], p - v[0]);
+            var s = 1f;
+            for (int i = 0, j = v.Length - 1; i < v.Length; j = i, i++)
+            {
+                var e = v[j] - v[i];
+                var w = p - v[i];
+                var b = w - e * Mathf.Clamp01(Vector2.Dot(w, e) / Mathf.Max(1e-6f, Vector2.Dot(e, e)));
+                d = Mathf.Min(d, Vector2.Dot(b, b));
+
+                var c1 = p.y >= v[i].y;
+                var c2 = p.y < v[j].y;
+                var c3 = e.x * w.y > e.y * w.x;
+                if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+            }
+            return s * Mathf.Sqrt(d);
+        }
+
+        private static Color AlphaOver(Color dst, Color src)
+        {
+            var outA = src.a + dst.a * (1f - src.a);
+            if (outA <= 1e-5f) return Color.clear;
+            var r = (src.r * src.a + dst.r * dst.a * (1f - src.a)) / outA;
+            var g = (src.g * src.a + dst.g * dst.a * (1f - src.a)) / outA;
+            var b = (src.b * src.a + dst.b * dst.a * (1f - src.a)) / outA;
+            return new Color(r, g, b, outA);
         }
 
         // ---- UI element builders ----------------------------------------------
@@ -1037,11 +1854,72 @@ namespace JpGame.UI
             label.color = TextPrimary;
             label.font = _uiFont;
             label.raycastTarget = false;
+            // Prevent Android dynamic font vertical/horizontal clipping on large titles
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
             var rect = label.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.sizeDelta = new Vector2(400f, 60f);
             return label;
+        }
+
+        private Button MakeSciFiButton(Transform parent, string name, string text, Sprite bgSprite, Color textColor)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = bgSprite;
+            img.color = Color.white;
+
+            var label = MakeText(go.transform, "Label", text, 27, TextAnchor.MiddleCenter, FontStyle.Bold);
+            label.color = textColor;
+            Stretch(label.rectTransform);
+            AddTextShadow(label.gameObject, 1f, -2f, 0.88f);
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            return btn;
+        }
+
+        private Button MakeBorderlessCircleIconButton(Transform parent, string name, IconKind kind,
+            float diameter, float iconSize, Color bgColor, Color iconColor)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _circleSprite;
+            bg.color = bgColor;
+            bg.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+
+            var ico = MakeSpriteImage(go.transform, "Icon", _icons[kind], iconColor);
+            ico.raycastTarget = false;
+            ico.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            return btn;
+        }
+
+        private Button MakeBareIconButton(Transform parent, string name, IconKind kind, float iconSize, Color iconColor)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var hit = go.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+
+            var shadow = MakeSpriteImage(go.transform, "IconShadow", _icons[kind], new Color(0f, 0f, 0f, 0.45f));
+            shadow.raycastTarget = false;
+            shadow.rectTransform.anchoredPosition = new Vector2(2f, -2f);
+            shadow.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+
+            var ico = MakeSpriteImage(go.transform, "Icon", _icons[kind], iconColor);
+            ico.raycastTarget = false;
+            ico.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = ico;
+            return btn;
         }
 
         private Button MakeButton(Transform parent, string name, string text,
@@ -1071,30 +1949,6 @@ namespace JpGame.UI
         {
             var btn = MakeButton(parent, name, text, size, bgColor, fontSize);
             AddBorderOutline(btn.gameObject, borderColor, 2f);
-            return btn;
-        }
-
-        private Button MakeCircleIconButton(Transform parent, string name, string glyph,
-            float diameter, Color bgColor, Color ringColor)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var bg = go.AddComponent<Image>();
-            bg.sprite = _circleSprite;
-            bg.color = bgColor;
-            bg.rectTransform.sizeDelta = new Vector2(diameter, diameter);
-
-            var ring = MakeSpriteImage(go.transform, "Ring", _ringSprite, ringColor);
-            ring.raycastTarget = false;
-            Stretch(ring.rectTransform);
-
-            var label = MakeText(go.transform, "Glyph", glyph, Mathf.RoundToInt(diameter * 0.44f),
-                TextAnchor.MiddleCenter, FontStyle.Bold);
-            label.color = TextPrimary;
-            Stretch(label.rectTransform);
-
-            var btn = go.AddComponent<Button>();
-            btn.targetGraphic = bg;
             return btn;
         }
 
@@ -1142,26 +1996,86 @@ namespace JpGame.UI
 
         private static void AddBorderOutline(GameObject go, Color color, float thickness)
         {
-            var outline = go.AddComponent<Outline>();
-            outline.effectColor = color;
-            outline.effectDistance = new Vector2(thickness, -thickness);
+            MakeEdgeStrip(go.transform, "BorderTop", color,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, thickness));
+            MakeEdgeStrip(go.transform, "BorderBottom", color,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, thickness));
+            MakeEdgeStrip(go.transform, "BorderLeft", color,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(thickness, -thickness * 2f));
+            MakeEdgeStrip(go.transform, "BorderRight", color,
+                new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(thickness, -thickness * 2f));
         }
 
-        private static void AddTextShadow(GameObject go)
+        private static void MakeEdgeStrip(Transform parent, string name, Color color,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 sizeDelta)
+        {
+            var img = MakeImage(parent, name, color);
+            img.raycastTarget = false;
+            var rt = img.rectTransform;
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = sizeDelta;
+        }
+
+        private static void AddTextShadow(GameObject go, float x = 2f, float y = -2f, float alpha = 0.80f)
         {
             var shadow = go.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.78f);
-            shadow.effectDistance = new Vector2(2f, -2f);
+            shadow.effectColor = new Color(0f, 0f, 0f, alpha);
+            shadow.effectDistance = new Vector2(x, y);
         }
 
         private static void Place(RectTransform rect, Vector2 anchorMin,
-            Vector2 anchorMax, Vector2 anchoredPosition, Vector2 size)
+            Vector2 anchorMax, Vector2 anchoredPosition, Vector2 size, Vector2? pivotOverride = null)
         {
             rect.anchorMin = anchorMin;
             rect.anchorMax = anchorMax;
-            if (anchorMin == anchorMax) rect.pivot = anchorMin;
+            if (pivotOverride.HasValue) rect.pivot = pivotOverride.Value;
+            else if (anchorMin == anchorMax) rect.pivot = anchorMin;
             rect.anchoredPosition = anchoredPosition;
             rect.sizeDelta = size;
+        }
+
+        private static void PlaceTopLeft(RectTransform rect, float x, float yFromTop, float w, float h)
+        {
+            Place(rect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -yFromTop), new Vector2(w, h), new Vector2(0f, 1f));
+        }
+
+        private static void PlaceCenterFromTopLeft(RectTransform rect, float cx, float cyFromTop, float w, float h)
+        {
+            Place(rect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(cx, -cyFromTop), new Vector2(w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void PlaceCenterFromTopRight(RectTransform rect, float xFromRight, float cyFromTop, float w, float h)
+        {
+            Place(rect, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-xFromRight, -cyFromTop), new Vector2(w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void PlaceCenterFromBottomCenter(RectTransform rect, float dx, float yFromBottom, float w, float h)
+        {
+            Place(rect, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(dx, yFromBottom), new Vector2(w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void PlaceCenterFromBottomLeft(RectTransform rect, float cx, float yFromBottom, float w, float h)
+        {
+            Place(rect, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(cx, yFromBottom), new Vector2(w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void PlaceCenterFromBottomRight(RectTransform rect, float xFromRight, float yFromBottom, float w, float h)
+        {
+            Place(rect, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-xFromRight, yFromBottom), new Vector2(w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void EnsureBootCamera()
+        {
+            if (Camera.allCamerasCount > 0) return;
+            var camGo = new GameObject("BootClearCamera");
+            var cam = camGo.AddComponent<Camera>();
+            cam.cullingMask = 0;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.depth = -100f;
         }
 
         private static void EnsureEventSystem()

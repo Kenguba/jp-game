@@ -19,6 +19,12 @@ namespace JpGame.UI
         public RectTransform baseRect;
         [Tooltip("The knob disc (a child of the base).")]
         public RectTransform knobRect;
+        [Tooltip("Optional directional arc rotated toward stick angle while dragging.")]
+        public RectTransform directionIndicator;
+        [Tooltip("Optional CanvasGroup faded to idleAlpha when released.")]
+        public CanvasGroup visualGroup;
+        public float idleAlpha = 0.68f;
+
         [Tooltip("Stick radius in UI units.")]
         public float radius = 110f;
 
@@ -34,6 +40,14 @@ namespace JpGame.UI
         {
             _zone = (RectTransform)transform;
             if (baseRect != null) _home = baseRect.anchoredPosition;
+            ResetStickVisuals();
+        }
+
+        private void OnDisable() => ResetAll();
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) ResetAll();
         }
 
         public void OnPointerDown(PointerEventData eventData)
@@ -41,6 +55,7 @@ namespace JpGame.UI
             if (_activePointer != -1 || baseRect == null) return;
             _activePointer = eventData.pointerId;
             _returning = false;
+            if (visualGroup != null) visualGroup.alpha = 1f;
             if (ToLocal(eventData.position, out var local))
                 baseRect.anchoredPosition = local;
             UpdateStick(eventData.position);
@@ -56,9 +71,24 @@ namespace JpGame.UI
         {
             if (eventData.pointerId != _activePointer) return;
             _activePointer = -1;
+            ResetStickVisuals();
+            _returning = true;
+        }
+
+        private void ResetAll()
+        {
+            _activePointer = -1;
+            _returning = false;
+            if (baseRect != null) baseRect.anchoredPosition = _home;
+            ResetStickVisuals();
+        }
+
+        private void ResetStickVisuals()
+        {
             Direction = Vector2.zero;
             if (knobRect != null) knobRect.anchoredPosition = Vector2.zero;
-            _returning = true;
+            if (directionIndicator != null) directionIndicator.gameObject.SetActive(false);
+            if (visualGroup != null) visualGroup.alpha = idleAlpha;
         }
 
         private void Update()
@@ -88,6 +118,18 @@ namespace JpGame.UI
             }
             knobRect.anchoredPosition = delta;
             Direction = delta / radius;
+
+            if (directionIndicator != null)
+            {
+                var show = Direction.sqrMagnitude > 0.04f;
+                if (directionIndicator.gameObject.activeSelf != show)
+                    directionIndicator.gameObject.SetActive(show);
+                if (show)
+                {
+                    var deg = Mathf.Atan2(Direction.y, Direction.x) * Mathf.Rad2Deg - 90f;
+                    directionIndicator.localRotation = Quaternion.Euler(0f, 0f, deg);
+                }
+            }
         }
 
         private bool ToLocal(Vector2 screenPosition, out Vector2 local)
