@@ -23,7 +23,7 @@ namespace JpGame.Editor
                 path.Contains("/Models/Animations/") ||
                 path.Contains("/Models/Monsters/KayKit/"))
             {
-                importer.animationType = ModelImporterAnimationType.Humanoid;
+                importer.animationType = ModelImporterAnimationType.Human;
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 importer.importAnimation = true;
             }
