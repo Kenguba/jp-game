@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using JpGame.Core;
 using JpGame.Gameplay;
@@ -25,6 +26,7 @@ namespace JpGame.Monsters
         private Vector3 _wanderTarget;
         private TextMesh _label;
         private System.Random _rng;
+        private Coroutine _hideRoutine;
 
         public void Init(KanaEntry kana, WorldZone zone, Transform player, System.Random rng)
         {
@@ -111,11 +113,35 @@ namespace JpGame.Monsters
         public void Die()
         {
             IsAlive = false;
+            // A rigged body plays its death clip before vanishing. The
+            // judgement state (IsAlive) flips immediately either way,
+            // so gameplay timing is unchanged — only the hide defers.
+            var visual = GetComponent<MonsterVisual>();
+            if (visual != null && visual.PlayDeath())
+            {
+                if (_hideRoutine != null) StopCoroutine(_hideRoutine);
+                _hideRoutine = StartCoroutine(HideAfterDeath(visual.DeathDuration));
+                return;
+            }
+            gameObject.SetActive(false);
+        }
+
+        private IEnumerator HideAfterDeath(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            _hideRoutine = null;
             gameObject.SetActive(false);
         }
 
         public void Respawn(Vector3 position, KanaEntry kana)
         {
+            if (_hideRoutine != null)
+            {
+                StopCoroutine(_hideRoutine);
+                _hideRoutine = null;
+            }
+            var visual = GetComponent<MonsterVisual>();
+            if (visual != null) visual.Revive();
             Kana = kana;
             if (_label != null) _label.text = kana.Glyph;
             transform.position = position;

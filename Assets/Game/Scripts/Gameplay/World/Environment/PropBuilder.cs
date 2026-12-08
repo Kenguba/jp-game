@@ -1,25 +1,35 @@
 using UnityEngine;
+using JpGame.Gameplay;
 
 namespace JpGame.World
 {
     /// <summary>
     /// Village props: rocks, fences, stone lamps, dirt paths and the torii
-    /// gate. All primitives on shared palette materials; solid props keep
-    /// their primitive colliders, flat/trim pieces drop theirs.
+    /// gate. Rocks are Kenney Nature Kit models (CC0); the rest are still
+    /// primitives on shared palette materials. Solid props keep a
+    /// collider, flat/trim pieces drop theirs.
     /// </summary>
     public static class PropBuilder
     {
         public static GameObject BuildRock(Transform parent, Vector3 position, System.Random rng)
         {
-            var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            rock.name = "Rock";
-            rock.transform.SetParent(parent, false);
-            rock.transform.position = position + Vector3.up * 0.3f;
-            var s = 0.7f + (float)rng.NextDouble() * 1.1f;
-            rock.transform.localScale = new Vector3(s * 1.4f, s, s * 1.1f);
-            rock.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-            Apply(rock, EnvironmentPalette.Rock);
-            return rock; // sphere collider stays: solid
+            var root = new GameObject("Rock");
+            root.transform.SetParent(parent, false);
+            root.transform.position = position;
+            root.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+
+            var path = ModelLibrary.RockModels[rng.Next(ModelLibrary.RockModels.Length)];
+            var height = 0.9f * (0.7f + (float)rng.NextDouble() * 1.0f);
+            var model = ModelLibrary.InstantiateFitted(path, height, out var bounds);
+            if (model == null) return root;
+            model.transform.SetParent(root.transform, false);
+            model.transform.localPosition = new Vector3(
+                -bounds.center.x, -bounds.min.y + 0.05f, -bounds.center.z);
+
+            var collider = root.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, bounds.size.y / 2f, 0f);
+            collider.size = bounds.size;
+            return root;
         }
 
         /// <summary>A fence run along +X from position, length metres.</summary>

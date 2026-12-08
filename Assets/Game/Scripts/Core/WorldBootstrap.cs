@@ -30,12 +30,12 @@ namespace JpGame.Core
             Stage("environment", builder.BuildEnvironment);
             Stage("sunlight", BuildSunlight);
 
-            // Player
-            var playerGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            playerGo.name = "Player";
+            // Player: a bare root carries the controller components;
+            // the visible body is the KayKit Knight that PlayerVisual
+            // dresses onto it below (no more primitive capsule).
+            var playerGo = new GameObject("Player");
             playerGo.tag = "Player";
             playerGo.transform.position = WorldBuilder.ZoneCenters[0] + Vector3.up;
-            Destroy(playerGo.GetComponent<CapsuleCollider>());
             var controller = playerGo.AddComponent<CharacterController>();
             controller.height = 2f;
             controller.center = Vector3.zero;
@@ -48,6 +48,7 @@ namespace JpGame.Core
             var weaponController = playerGo.AddComponent<WeaponController>();
             weaponController.inventory = inventory;
             attack.weaponController = weaponController;
+            playerGo.AddComponent<PlayerVisual>().Init(weaponController);
 
             // Home-page choice: if the player picked a starting weapon in
             // the backpack, equip it now. WeaponController.Start only

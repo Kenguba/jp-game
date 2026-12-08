@@ -21,6 +21,7 @@ namespace JpGame.Monsters
         private readonly List<Monster> _pool = new List<Monster>();
         private readonly System.Random _rng = new System.Random();
         private WorldZone[] _zones;
+        private int _spawnCount;
 
         private void Start()
         {
@@ -41,15 +42,50 @@ namespace JpGame.Monsters
 
         private Monster Spawn(WorldZone zone, KanaEntry kana)
         {
-            var go = monsterPrefab != null
-                ? Instantiate(monsterPrefab)
-                : GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            GameObject go;
+            if (monsterPrefab != null)
+            {
+                go = Instantiate(monsterPrefab);
+            }
+            else
+            {
+                go = new GameObject();
+                // The old primitive capsule carried the collider the
+                // weapon raycasts and projectiles hit; the bare root
+                // keeps the same capsule so hits land exactly as before.
+                var collider = go.AddComponent<CapsuleCollider>();
+                collider.height = 2f;
+                collider.radius = 0.5f;
+            }
             go.name = $"Monster_{kana.Glyph}";
             go.transform.position = zone.RandomPoint(_rng) + Vector3.up * 1f;
             var monster = go.GetComponent<Monster>() ?? go.AddComponent<Monster>();
             monster.Init(kana, zone, player, _rng);
+            if (monsterPrefab == null)
+                MonsterVisual.Attach(go, VisualKindFor(zone));
             _pool.Add(monster);
             return monster;
+        }
+
+        /// <summary>Body per zone: skeletons carry the kana rows, with a
+        /// Quaternius monster mixed into the later rows; the Boss area
+        /// alternates the two big Quaternius bodies.</summary>
+        private MonsterVisualKind VisualKindFor(WorldZone zone)
+        {
+            var n = _spawnCount++;
+            if (zone.IsBossArea)
+                return n % 2 == 0 ? MonsterVisualKind.Demon : MonsterVisualKind.Yeti;
+            switch (zone.rowIndex)
+            {
+                case 1:
+                    return n % 2 == 0 ? MonsterVisualKind.SkeletonRogue
+                                      : MonsterVisualKind.GreenBlob;
+                case 2:
+                    return n % 2 == 0 ? MonsterVisualKind.SkeletonMage
+                                      : MonsterVisualKind.Yeti;
+                default:
+                    return MonsterVisualKind.SkeletonWarrior;
+            }
         }
 
         /// <summary>Populate the boss area from the mistake queue (Boss entry).</summary>

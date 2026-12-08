@@ -29,6 +29,10 @@ namespace JpGame.Weapons
         public event Action<WeaponDefinition> OnWeaponChanged;
         public event Action<string> OnStatusChanged;
 
+        /// <summary>Raised on every attack press, before the weapon
+        /// itself resolves it — the player's body animation hooks here.</summary>
+        public event Action OnAttackStarted;
+
         private void Awake()
         {
             if (inventory == null) inventory = GetComponent<WeaponInventory>();
@@ -118,7 +122,11 @@ namespace JpGame.Weapons
 
         // ---- attack routing (called by PlayerAttack) ----------------------
 
-        public void AttackDown(Vector3 aimPoint) => Current?.AttackDown(aimPoint);
+        public void AttackDown(Vector3 aimPoint)
+        {
+            OnAttackStarted?.Invoke();
+            Current?.AttackDown(aimPoint);
+        }
         public void AttackUp(Vector3 aimPoint) => Current?.AttackUp(aimPoint);
         public void Reload() => Current?.Reload();
 
