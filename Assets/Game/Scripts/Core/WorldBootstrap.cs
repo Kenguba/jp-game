@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using JpGame.Player;
 using JpGame.UI;
 using JpGame.Weapons;
@@ -72,11 +73,28 @@ namespace JpGame.Core
             var spawner = systemsGo.AddComponent<MonsterSpawner>();
             spawner.player = playerGo.transform;
 
-            // HUD (texts are optional stubs; weapon UI binds here)
+            // HUD (texts are optional stubs; weapon UI binds here).
+            // The joystick and HUD buttons are interactive uGUI, and
+            // this scene gets a fresh EventSystem of its own (the Boot
+            // scene's does not survive the Single-mode scene load).
+            EnsureEventSystem();
             var ui = systemsGo.AddComponent<UIManager>();
             ui.BindWeapons(weaponController);
 
             Debug.Log("[WorldBootstrap] jp-game world built: island, 3 zones, boss area, weapons ready.");
+        }
+
+        /// <summary>
+        /// Creates the scene's EventSystem (+ StandaloneInputModule)
+        /// if none exists. Nothing else in the project creates one, and
+        /// without it uGUI controls receive no input on device.
+        /// </summary>
+        private static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null) return;
+            var esGo = new GameObject("EventSystem");
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<StandaloneInputModule>();
         }
 
         private static void Stage(string name, Action action)

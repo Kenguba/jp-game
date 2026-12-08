@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using JpGame.Data;
 
@@ -88,8 +89,27 @@ namespace JpGame.UI
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 90; // below LoadingScreen (100)
-            canvasGo.AddComponent<CanvasScaler>();
+            // Scale with screen size against a 1920x1080 reference: at
+            // constant pixel size the login button (y -330, 100 tall)
+            // would hang 20px off the bottom of a 720p landscape screen.
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
+
+            // uGUI input: nothing in the project ever created an
+            // EventSystem (the loading screen has no buttons, so the
+            // gap stayed invisible until these interactive pages).
+            // Without one, no Button receives a touch on device.
+            if (EventSystem.current == null)
+            {
+                var esGo = new GameObject("EventSystem");
+                esGo.transform.SetParent(transform, false);
+                esGo.AddComponent<EventSystem>();
+                esGo.AddComponent<StandaloneInputModule>();
+            }
 
             _loginPanel = BuildLoginPage(canvasGo.transform);
             _homePanel = BuildHomePage(canvasGo.transform);
