@@ -39,6 +39,9 @@ namespace JpGame.UI
 
         // Fixed effect pool counts (zero per-frame allocations)
         private const int RainCount = 42;
+        private const int BokehCount = 14;
+        private const int MistCount = 2;
+        private const int ShaftCount = 2;
         private const int SakuraCount = 22;
         private const int SkyRayCount = 2;
 
@@ -69,6 +72,32 @@ namespace JpGame.UI
             public Vector2 Pos;
             public float SpeedY;
             public float SpeedX;
+        }
+
+        private struct BokehState
+        {
+            public RectTransform Rect;
+            public Image Image;
+            public Vector2 Pos;
+            public float SpeedY;
+            public float SwayAmp;
+            public float SwayFreq;
+            public float Phase;
+            public Color BaseTint;
+            public float MinAlpha;
+            public float MaxAlpha;
+        }
+
+        private struct MistState
+        {
+            public RectTransform Rect;
+            public Image Image;
+            public float BaseX;
+            public float BaseY;
+            public float DriftAmp;
+            public float Speed;
+            public float Phase;
+            public float BaseAlpha;
         }
 
         private struct PetalState
@@ -112,6 +141,10 @@ namespace JpGame.UI
         private Image[] _neonImages;
         private RectTransform[] _reflectionRects;
         private Image[] _reflectionImages;
+        private RectTransform[] _shaftRects;
+        private Image[] _shaftImages;
+        private MistState[] _streetMists;
+        private BokehState[] _bokehMotes;
         private RainState[] _rainDrops;
         private RectTransform[] _skyRayRects;
         private Image[] _skyRayImages;
@@ -126,6 +159,8 @@ namespace JpGame.UI
         private Sprite _bandSprite;
         private Texture2D _rainTex;
         private Sprite _rainSprite;
+        private Texture2D _vignetteTex;
+        private Sprite _vignetteSprite;
 
         private BackdropMode _mode = BackdropMode.None;
         private bool _homeBackdropEnabled = true;
@@ -200,6 +235,8 @@ namespace JpGame.UI
             if (_bandTex != null) Destroy(_bandTex);
             if (_rainSprite != null) Destroy(_rainSprite);
             if (_rainTex != null) Destroy(_rainTex);
+            if (_vignetteSprite != null) Destroy(_vignetteSprite);
+            if (_vignetteTex != null) Destroy(_vignetteTex);
         }
 
         // ---- layer builders ---------------------------------------------------
@@ -266,6 +303,94 @@ namespace JpGame.UI
                 };
             }
 
+            // Diagonal upper-center volumetric light shafts (Wild Rift login depth)
+            var shaftContainer = CreateFullContainer(group.transform, "VolumetricShafts");
+            _shaftRects = new RectTransform[ShaftCount];
+            _shaftImages = new Image[ShaftCount];
+            for (var i = 0; i < ShaftCount; i++)
+            {
+                var isCyan = i == 0;
+                var img = CreateFxImage(shaftContainer.transform, "LoginShaft_" + i, _bandSprite,
+                    isCyan
+                        ? new Color(80f / 255f, 215f / 255f, 255f / 255f, 0.065f)
+                        : new Color(255f / 255f, 198f / 255f, 130f / 255f, 0.055f));
+                img.rectTransform.anchorMin = new Vector2(isCyan ? 0.38f : 0.62f, 0.78f);
+                img.rectTransform.anchorMax = img.rectTransform.anchorMin;
+                img.rectTransform.sizeDelta = new Vector2(1180f, 340f);
+                img.rectTransform.localRotation = Quaternion.Euler(0f, 0f, isCyan ? -28f : 24f);
+                _shaftRects[i] = img.rectTransform;
+                _shaftImages[i] = img;
+            }
+
+            // Slow-drifting low street-level mist bands near bottom 18%
+            var mistContainer = CreateFullContainer(group.transform, "StreetMist");
+            _streetMists = new MistState[MistCount];
+            for (var i = 0; i < MistCount; i++)
+            {
+                var baseX = i == 0 ? -340f : 320f;
+                var baseY = i == 0 ? -345f : -372f;
+                var baseA = i == 0 ? 0.095f : 0.080f;
+                var img = CreateFxImage(mistContainer.transform, "StreetMist_" + i, _bandSprite,
+                    new Color(145f / 255f, 195f / 255f, 230f / 255f, baseA));
+                img.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                img.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                img.rectTransform.sizeDelta = new Vector2(1160f, 240f);
+                img.rectTransform.anchoredPosition = new Vector2(baseX, baseY);
+                _streetMists[i] = new MistState
+                {
+                    Rect = img.rectTransform,
+                    Image = img,
+                    BaseX = baseX,
+                    BaseY = baseY,
+                    DriftAmp = 65f + i * 20f,
+                    Speed = 0.22f + i * 0.07f,
+                    Phase = i * 2.1f,
+                    BaseAlpha = baseA,
+                };
+            }
+
+            // Pooled floating neon bokeh motes
+            var bokehContainer = CreateFullContainer(group.transform, "NeonBokeh");
+            _bokehMotes = new BokehState[BokehCount];
+            for (var i = 0; i < BokehCount; i++)
+            {
+                var isWarm = (i % 3) == 1;
+                var sz = 8f + (i % 5) * 3f;
+                var tint = isWarm
+                    ? new Color(1.00f, 0.68f, 0.34f, 1f)
+                    : new Color(0.32f, 0.88f, 1.00f, 1f);
+                var minA = 0.08f + (i % 3) * 0.03f;
+                var maxA = minA + 0.16f;
+                var img = CreateFxImage(bokehContainer.transform, "Bokeh_" + i, _glowSprite,
+                    new Color(tint.r, tint.g, tint.b, minA));
+                img.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                img.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                img.rectTransform.sizeDelta = new Vector2(sz, sz);
+
+                var x = -880f + ((i * 271) % 1760);
+                var y = -480f + ((i * 193) % 960);
+                img.rectTransform.anchoredPosition = new Vector2(x, y);
+
+                _bokehMotes[i] = new BokehState
+                {
+                    Rect = img.rectTransform,
+                    Image = img,
+                    Pos = new Vector2(x, y),
+                    SpeedY = 14f + (i % 4) * 5f,
+                    SwayAmp = 10f + (i % 3) * 5f,
+                    SwayFreq = 0.7f + (i % 4) * 0.2f,
+                    Phase = i * 0.87f,
+                    BaseTint = tint,
+                    MinAlpha = minA,
+                    MaxAlpha = maxA,
+                };
+            }
+
+            // Theatrical framing vignette (keeps central operator bright, enriches corners)
+            var vignette = CreateFxImage(group.transform, "LoginVignette", _vignetteSprite,
+                new Color(0.015f, 0.035f, 0.065f, 0.48f));
+            Stretch(vignette.rectTransform);
+
             return group;
         }
 
@@ -328,6 +453,11 @@ namespace JpGame.UI
                 };
             }
 
+            // Gentle daytime corner framing vignette for crisp bare HUD contrast
+            var vignette = CreateFxImage(group.transform, "HomeVignette", _vignetteSprite,
+                new Color(0.03f, 0.06f, 0.12f, 0.20f));
+            Stretch(vignette.rectTransform);
+
             return group;
         }
 
@@ -389,6 +519,43 @@ namespace JpGame.UI
                 r.Rect.anchoredPosition = r.Pos;
                 _rainDrops[i] = r;
             }
+
+            for (var i = 0; i < _shaftRects.Length; i++)
+            {
+                var wave = 0.5f + 0.5f * Mathf.Sin(t * (0.42f + i * 0.11f) + i * 1.9f);
+                var c = _shaftImages[i].color;
+                c.a = Mathf.Lerp(0.045f, 0.085f, wave);
+                _shaftImages[i].color = c;
+                var sx = (i == 0 ? 1f : -1f) * Mathf.Sin(t * 0.25f + i) * 18f;
+                _shaftRects[i].anchoredPosition = new Vector2(sx, 0f);
+            }
+
+            for (var i = 0; i < _streetMists.Length; i++)
+            {
+                var m = _streetMists[i];
+                var s = Mathf.Sin(t * m.Speed + m.Phase);
+                m.Rect.anchoredPosition = new Vector2(m.BaseX + s * m.DriftAmp, m.BaseY + Mathf.Cos(t * m.Speed * 0.7f + m.Phase) * 8f);
+                var c = m.Image.color;
+                c.a = Mathf.Lerp(0.07f, 0.11f, 0.5f + 0.5f * s);
+                m.Image.color = c;
+            }
+
+            for (var i = 0; i < _bokehMotes.Length; i++)
+            {
+                var b = _bokehMotes[i];
+                b.Pos.y += b.SpeedY * dt;
+                b.Pos.x += Mathf.Sin(t * b.SwayFreq + b.Phase) * b.SwayAmp * dt;
+                if (b.Pos.y > 560f)
+                {
+                    b.Pos.y = -550f;
+                    b.Pos.x = -880f + ((i * 271 + Mathf.FloorToInt(t * 43f)) % 1760);
+                }
+                b.Rect.anchoredPosition = b.Pos;
+                var c = b.BaseTint;
+                c.a = Mathf.Lerp(b.MinAlpha, b.MaxAlpha, 0.5f + 0.5f * Mathf.Sin(t * 1.3f + b.Phase));
+                b.Image.color = c;
+                _bokehMotes[i] = b;
+            }
         }
 
         private void UpdateHomeAnimation(float t, float dt)
@@ -427,6 +594,8 @@ namespace JpGame.UI
 
                 p.Rect.anchoredPosition = p.Pos;
                 p.Rect.localRotation = Quaternion.Euler(0f, 0f, p.Angle);
+                var flutter = 0.62f + 0.38f * Mathf.Abs(Mathf.Cos(t * (p.SwayFreq * 1.35f) + p.Phase));
+                p.Rect.localScale = new Vector3(flutter, 1f, 1f);
                 _petals[i] = p;
             }
         }
@@ -435,20 +604,23 @@ namespace JpGame.UI
 
         private void BuildProceduralSprites()
         {
-            _glowTex = CreateRadialTexture(64, false);
+            _glowTex = CreateRadialGlowTexture(64);
             _glowSprite = Sprite.Create(_glowTex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
 
-            _petalTex = CreateRadialTexture(32, true);
-            _petalSprite = Sprite.Create(_petalTex, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
+            _petalTex = CreatePetalTexture(48);
+            _petalSprite = Sprite.Create(_petalTex, new Rect(0, 0, 48, 48), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
 
             _bandTex = CreateSoftBandTexture(64, 16);
             _bandSprite = Sprite.Create(_bandTex, new Rect(0, 0, 64, 16), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
 
             _rainTex = CreateRainStreakTexture(4, 32);
             _rainSprite = Sprite.Create(_rainTex, new Rect(0, 0, 4, 32), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
+
+            _vignetteTex = CreateVignetteTexture(128);
+            _vignetteSprite = Sprite.Create(_vignetteTex, new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
         }
 
-        private static Texture2D CreateRadialTexture(int size, bool petalShape)
+        private static Texture2D CreateRadialGlowTexture(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -464,23 +636,72 @@ namespace JpGame.UI
                 for (var x = 0; x < size; x++)
                 {
                     var nx = (x - half) / half;
-                    float a;
-                    if (petalShape)
-                    {
-                        var px = nx;
-                        var py = ny * (1.25f - 0.25f * nx);
-                        var d = Mathf.Sqrt(px * px + py * py);
-                        a = Mathf.Clamp01((1f - d) * 3.2f);
-                    }
-                    else
-                    {
-                        var d = Mathf.Sqrt(nx * nx + ny * ny);
-                        a = Mathf.Pow(Mathf.Clamp01(1f - d), 2.1f);
-                    }
+                    var d = Mathf.Sqrt(nx * nx + ny * ny);
+                    var a = Mathf.Pow(Mathf.Clamp01(1f - d), 2.1f);
                     pixels[y * size + x] = new Color(1f, 1f, 1f, a);
                 }
             }
 
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreatePetalTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color[size * size];
+            var half = (size - 1) * 0.5f;
+
+            for (var y = 0; y < size; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < size; x++)
+                {
+                    var nx = (x - half) / half;
+                    // Teardrop petal body tapering toward base (left) with delicate V-notch at tip (right)
+                    var pinch = Mathf.Lerp(1.75f, 0.92f, Mathf.Clamp01((nx + 0.85f) * 0.58f));
+                    var py = ny * pinch;
+                    var dBody = Mathf.Sqrt(nx * nx + py * py) - 0.82f;
+                    var tipNotch = (nx - 0.62f) - Mathf.Abs(ny) * 0.85f;
+                    var sd = Mathf.Max(dBody, tipNotch);
+                    var a = Mathf.Clamp01(0.5f - sd * (size * 0.28f));
+
+                    var tipMix = Mathf.Clamp01((nx + 0.7f) * 0.65f);
+                    var col = Color.Lerp(new Color(1f, 0.96f, 0.98f, 1f), new Color(1f, 0.78f, 0.87f, 1f), tipMix);
+                    col.a = a;
+                    pixels[y * size + x] = col;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateVignetteTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color[size * size];
+            var half = (size - 1) * 0.5f;
+            for (var y = 0; y < size; y++)
+            {
+                var ny = (y - half) / half;
+                for (var x = 0; x < size; x++)
+                {
+                    var nx = (x - half) / half;
+                    var r = Mathf.Sqrt(nx * nx * 0.72f + ny * ny * 0.95f);
+                    var edge = Mathf.SmoothStep(0.32f, 1.18f, r);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, edge);
+                }
+            }
             tex.SetPixels(pixels);
             tex.Apply(false, true);
             return tex;
