@@ -58,6 +58,18 @@ jobs:
           echo "--- disk after cleanup ---"
           df -h
 
+      # The two big Unity CDN downloads (Editor tarball ~4.1 GB + the
+      # Android module .pkg ~0.67 GB) are identical on every run — same
+      # version, same changeset — so they are cached as FILES and the
+      # install step skips re-downloading them on a hit. The extracted
+      # Editor tree is NOT cached (too large for the 10 GB cache limit),
+      # and license minting stays per-run (the .ulf is machine-bound).
+      - name: Cache Unity downloads (Editor tarball + Android module)
+        uses: actions/cache@v4
+        with:
+          path: unity-dl-cache
+          key: unity-dl-2022.3.50f1-c3db7f8bf9b1-v1
+
       - name: Cache Library
         uses: actions/cache@v4
         with:
@@ -75,7 +87,20 @@ jobs:
           DL="$RUNNER_TEMP/unity-dl"
           mkdir -p "$UNITY_PATH" "$DL"
 
+          DL_CACHE="$GITHUB_WORKSPACE/unity-dl-cache"
+          mkdir -p "$DL_CACHE"
           fetch() { # fetch <url> <expected-size-bytes> <dest>
+            local cache_copy="$DL_CACHE/$(basename "$3")"
+            if [ -f "$cache_copy" ]; then
+              local cached_size
+              cached_size=$(stat -c%s "$cache_copy")
+              if [ "$cached_size" = "$2" ]; then
+                echo "Download cache hit: $cache_copy ($cached_size bytes) - skipping download"
+                cp "$cache_copy" "$3"
+                return 0
+              fi
+              echo "Download cache entry $cache_copy has wrong size ($cached_size != $2); ignoring it"
+            fi
             echo "Downloading $1"
             curl -fL --retry 3 -o "$3" "$1"
             local actual
@@ -84,6 +109,12 @@ jobs:
               echo "::error::Size mismatch for $1: got $actual bytes, expected $2"
               exit 1
             fi
+            # Populate the download cache with the two big Unity files
+            # (the install step deletes its $DL copies after extraction;
+            # the cache copies are what actions/cache saves post-job).
+            case "$(basename "$3")" in
+              Unity.tar.xz|android.pkg) cp "$3" "$cache_copy" ;;
+            esac
           }
           fetch_unzip() { # fetch_unzip <url> <size> <name>; extracts to $DL/<name>.x, removes zip
             fetch "$1" "$2" "$DL/$3"
