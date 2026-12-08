@@ -18,7 +18,7 @@ namespace JpGame.Editor
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            var shader = Shader.Find(TmpShaderName);
+            var shader = FindTmpShader();
             if (shader == null)
             {
                 Debug.LogWarning($"[TmpShaderPreprocess] Shader '{TmpShaderName}' not found.");
@@ -44,6 +44,29 @@ namespace JpGame.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
             Debug.Log($"[TmpShaderPreprocess] Added '{TmpShaderName}' to AlwaysIncludedShaders.");
+        }
+
+        /// <summary>
+        /// Shader.Find alone misses in headless CI: the package shader is
+        /// not loaded until something references it, so a batch-mode build
+        /// finds nothing (observed in the 00004R first build log). Load the
+        /// shader asset from the TMP package directly instead, with an
+        /// AssetDatabase search as the final fallback.
+        /// </summary>
+        private static Shader FindTmpShader()
+        {
+            var shader = Shader.Find(TmpShaderName);
+            if (shader != null) return shader;
+
+            shader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Packages/com.unity.textmeshpro/Runtime/Resources/Shaders/TMP_SDF-Mobile.shader");
+            if (shader != null) return shader;
+
+            var guids = AssetDatabase.FindAssets("TMP_SDF-Mobile t:Shader");
+            if (guids.Length > 0)
+                return AssetDatabase.LoadAssetAtPath<Shader>(
+                    AssetDatabase.GUIDToAssetPath(guids[0]));
+            return null;
         }
     }
 }
