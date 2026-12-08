@@ -48,12 +48,22 @@ namespace JpGame.Core
             weaponController.inventory = inventory;
             attack.weaponController = weaponController;
 
-            // Camera
+            // Home-page choice: if the player picked a starting weapon in
+            // the backpack, equip it now. WeaponController.Start only
+            // equips slot 0 when nothing is equipped yet, so this wins.
+            var startId = GameStartSettings.StartingWeaponId;
+            if (!string.IsNullOrEmpty(startId)) weaponController.Equip(startId);
+
+            // Camera: start at the follow position instead of the world
+            // origin, so the first rendered frame is already framed on
+            // the player even before CameraFollow's first LateUpdate.
             var cameraGo = new GameObject("MainCamera");
             cameraGo.tag = "MainCamera";
             var camera = cameraGo.AddComponent<Camera>();
             var follow = cameraGo.AddComponent<CameraFollow>();
             follow.target = playerGo.transform;
+            cameraGo.transform.position = playerGo.transform.position + follow.offset;
+            cameraGo.transform.LookAt(playerGo.transform.position);
             attack.worldCamera = camera;
 
             // Systems
