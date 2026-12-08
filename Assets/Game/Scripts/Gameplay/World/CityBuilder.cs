@@ -55,6 +55,24 @@ namespace JpGame.World
             new Vector3(32f, 0f, -55.5f), new Vector3(-32f, 0f, -55.5f),
         };
 
+        /// <summary>
+        /// Open ground where city combat targets roam (00007R): the main
+        /// street band between the two building rows, the residential
+        /// west end, and the station / school corner in the east. Kept
+        /// clear of building footprints so targets stay on streets and
+        /// sidewalks. MonsterSpawner populates these as WorldZones with
+        /// rowIndex = KanaData.RowCount (past the last kana row).
+        /// </summary>
+        public static readonly Bounds[] CombatBounds =
+        {
+            new Bounds(new Vector3(0f, 2f, -50f), new Vector3(60f, 10f, 12f)),
+            new Bounds(new Vector3(-47f, 2f, -57f), new Vector3(18f, 10f, 18f)),
+            new Bounds(new Vector3(48f, 2f, -57f), new Vector3(20f, 10f, 26f)),
+        };
+
+        /// <summary>How many free-combat targets each CombatBounds area holds.</summary>
+        public static readonly int[] CombatCounts = { 5, 3, 3 };
+
         private struct Placement
         {
             public string Model;
@@ -122,6 +140,19 @@ namespace JpGame.World
             foreach (var p in Buildings) PlaceFitted(buildings, p, true);
             var props = Group(root.transform, "Props");
             foreach (var p in Props) PlaceFitted(props, p, false);
+
+            // Combat zones for the city target population. rowIndex sits
+            // past the last kana row so MonsterSpawner routes them to
+            // its free-combat population instead of the kana rows.
+            for (var i = 0; i < CombatBounds.Length; i++)
+            {
+                var zoneGo = new GameObject($"CityCombatZone_{i}");
+                zoneGo.transform.SetParent(root.transform, false);
+                var zone = zoneGo.AddComponent<WorldZone>();
+                zone.rowIndex = 3;
+                zone.cityAreaIndex = i;
+                zone.bounds = CombatBounds[i];
+            }
 
             Debug.Log($"[City] modern district built: {Buildings.Length} buildings, " +
                       $"{Props.Length} props on the south slab.");

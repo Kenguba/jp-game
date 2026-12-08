@@ -10,6 +10,10 @@ namespace JpGame.World
     {
         [Tooltip("Gojuon row index this zone belongs to (0=あ, 1=か, 2=さ). -1 = boss area.")]
         public int rowIndex = 0;
+
+        /// <summary>Index into CityBuilder.CombatBounds for city combat
+        /// zones (rowIndex past the last kana row); -1 elsewhere.</summary>
+        public int cityAreaIndex = -1;
         public Bounds bounds = new Bounds(Vector3.zero, new Vector3(30f, 10f, 30f));
 
         public bool IsBossArea => rowIndex < 0;

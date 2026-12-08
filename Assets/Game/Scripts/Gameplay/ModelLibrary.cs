@@ -58,6 +58,26 @@ namespace JpGame.Gameplay
         /// fitted by height in CityBuilder's layout table).</summary>
         public const string CityPrefix = "Models/Environment/City/";
 
+        /// <summary>
+        /// Visible in-hand model for a weapon id (WeaponVisual attaches
+        /// it to the knight's hand slot): KayKit Adventurers props for
+        /// 刀/斧头/弓， Polyfork's yari and tanegashima matchlock —
+        /// converted from GLB to FBX — for 长枪/火枪. Ids without an
+        /// entry have no model yet and simply show empty hands.
+        /// </summary>
+        public static string WeaponModelPath(string weaponId)
+        {
+            switch (weaponId)
+            {
+                case "dao": return "Models/Weapons/Sword";
+                case "qiang_spear": return "Models/Weapons/Spear";
+                case "fu": return "Models/Weapons/Axe";
+                case "gong": return "Models/Weapons/Bow";
+                case "huoqiang": return "Models/Weapons/Matchlock";
+                default: return null;
+            }
+        }
+
         /// <summary>DPC sampler street props for the city district.</summary>
         public static readonly string[] CityPropModels =
         {

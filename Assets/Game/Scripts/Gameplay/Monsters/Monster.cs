@@ -17,6 +17,15 @@ namespace JpGame.Monsters
         public KanaEntry Kana { get; private set; }
         public bool IsAlive { get; private set; } = true;
 
+        /// <summary>
+        /// City / dev-mode targets (00007R): no kana, no quest judgement —
+        /// any weapon hit kills, so the city works as a shooting range
+        /// while the island keeps its kana loop untouched.
+        /// </summary>
+        public bool FreeCombat { get; private set; }
+        public WorldZone Zone => _zone;
+        public float DiedAt { get; private set; } = -1f;
+
         public float wanderSpeed = 1.6f;
         public float chaseSpeed = 3.0f;
         public float aggroRange = 9f;
@@ -36,6 +45,17 @@ namespace JpGame.Monsters
             _rng = rng;
             _wanderTarget = transform.position;
             MakeLabel();
+        }
+
+        /// <summary>Free-combat setup for city targets: same wander /
+        /// chase body, no kana label and no quest judgement.</summary>
+        public void InitCity(WorldZone zone, Transform player, System.Random rng)
+        {
+            FreeCombat = true;
+            _zone = zone;
+            _player = player;
+            _rng = rng;
+            _wanderTarget = transform.position;
         }
 
         private void MakeLabel()
@@ -95,6 +115,12 @@ namespace JpGame.Monsters
             if (!IsAlive) return;
             LastDamageTaken = amount;
 
+            if (FreeCombat)
+            {
+                Die();
+                return;
+            }
+
             var gm = GameManager.Instance;
             if (gm != null && !gm.ResolveHit(Kana))
             {
@@ -113,6 +139,7 @@ namespace JpGame.Monsters
         public void Die()
         {
             IsAlive = false;
+            DiedAt = Time.time;
             // A rigged body plays its death clip before vanishing. The
             // judgement state (IsAlive) flips immediately either way,
             // so gameplay timing is unchanged — only the hide defers.

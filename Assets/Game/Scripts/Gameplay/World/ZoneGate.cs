@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using JpGame.Core;
 
 namespace JpGame.World
 {
@@ -28,8 +29,11 @@ namespace JpGame.World
 
         private void Start()
         {
-            // Restore unlock progress saved by GameManager.
-            var unlocked = PlayerPrefs.GetInt("jpgame.unlockedRow", 0);
+            // Open from the start when GameManager already has this
+            // row unlocked (development mode: all of them).
+            var unlocked = GameManager.Instance != null
+                ? GameManager.Instance.UnlockedRow
+                : KanaData.RowCount - 1;
             if (leadsToRow <= unlocked) Open();
         }
 

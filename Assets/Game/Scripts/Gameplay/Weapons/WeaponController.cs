@@ -19,6 +19,10 @@ namespace JpGame.Weapons
         public WeaponInventory inventory;
         public Transform handAnchor;
 
+        /// <summary>True while handAnchor is still the Awake placeholder;
+        /// PlayerVisual replaces it with the knight's hand-slot bone.</summary>
+        private bool _anchorIsPlaceholder;
+
         private readonly Dictionary<string, WeaponBase> _instances =
             new Dictionary<string, WeaponBase>();
 
@@ -42,7 +46,25 @@ namespace JpGame.Weapons
                 anchor.transform.SetParent(transform, false);
                 anchor.transform.localPosition = new Vector3(0.45f, 1.25f, 0.35f);
                 handAnchor = anchor.transform;
+                _anchorIsPlaceholder = true;
             }
+        }
+
+        /// <summary>
+        /// Points the weapon instances at the rig's real hand-slot bone
+        /// (called by PlayerVisual once the knight model exists). Any
+        /// instance already created under the placeholder is re-parented
+        /// so its in-hand model follows the hand from the first frame.
+        /// </summary>
+        public void SetHandAnchor(Transform anchor)
+        {
+            if (anchor == null || anchor == handAnchor) return;
+            foreach (var instance in _instances.Values)
+                instance.transform.SetParent(anchor, false);
+            if (_anchorIsPlaceholder && handAnchor != null)
+                Destroy(handAnchor.gameObject);
+            handAnchor = anchor;
+            _anchorIsPlaceholder = false;
         }
 
         private void Start()
@@ -115,6 +137,7 @@ namespace JpGame.Weapons
                 default: weapon = go.AddComponent<MeleeWeapon>(); break;
             }
             weapon.Init(definition, transform, handAnchor);
+            WeaponVisual.Attach(weapon);
             weapon.OnUnequip();
             _instances[definition.id] = weapon;
             return weapon;

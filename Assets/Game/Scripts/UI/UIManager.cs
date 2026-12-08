@@ -62,6 +62,7 @@ namespace JpGame.UI
         private PlayerAttack _attack;
         private SkillController _skills;
         private MapView _map;
+        private GameObject _crosshair;
         private Image _skillCooldownImage;
         private Text _skillCooldownText;
         private Text _skillNameText;
@@ -308,6 +309,39 @@ namespace JpGame.UI
         {
             if (weaponNameText != null && definition != null)
                 weaponNameText.text = definition.displayName;
+            // Tactical-shooter dressing (00007R): the centre crosshair
+            // is shown only while a firearm is equipped.
+            if (_crosshair != null)
+                _crosshair.SetActive(definition != null &&
+                    definition.archetype == WeaponArchetype.Gun);
+        }
+
+        /// <summary>A minimal centre crosshair (two thin bars + dot),
+        /// built once and toggled by ShowWeapon.</summary>
+        private void BuildCrosshair(Transform parent)
+        {
+            var root = new GameObject("Crosshair");
+            root.transform.SetParent(parent, false);
+            var rootRect = root.AddComponent<RectTransform>();
+            rootRect.anchorMin = new Vector2(0.5f, 0.5f);
+            rootRect.anchorMax = new Vector2(0.5f, 0.5f);
+            rootRect.sizeDelta = new Vector2(48f, 48f);
+
+            var color = new Color(1f, 1f, 1f, 0.85f);
+            var h = MakeImage(root.transform, "CrossH", color);
+            Place(h.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(48f, 3f));
+            var v = MakeImage(root.transform, "CrossV", color);
+            Place(v.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(3f, 48f));
+            var dot = MakeImage(root.transform, "CrossDot", color);
+            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(5f, 5f));
+            foreach (var image in root.GetComponentsInChildren<Image>())
+                image.raycastTarget = false;
+
+            _crosshair = root;
+            _crosshair.SetActive(false);
         }
 
         private void ShowWeaponStatus(string status)
@@ -399,6 +433,7 @@ namespace JpGame.UI
             BuildTopRightHome(_safeAreaRoot);
             BuildJoystick(_safeAreaRoot);
             BuildActionCluster(_safeAreaRoot);
+            BuildCrosshair(_safeAreaRoot);
             _map = MapView.Build(_safeAreaRoot, null);
             BuildNoticeBar(_safeAreaRoot);
             BuildModals(canvasGo.transform);

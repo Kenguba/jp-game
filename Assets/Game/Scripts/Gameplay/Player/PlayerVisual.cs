@@ -33,6 +33,15 @@ namespace JpGame.Player
             // of the capsule, not at its centre.
             model.transform.localPosition = new Vector3(0f, -1f, 0f);
 
+            // Weapons belong in the hand, not at a guessed offset: the
+            // KayKit rig carries a dedicated handslot.r bone that its
+            // weapon props are authored for. Hand it to the weapon
+            // system in place of its placeholder anchor.
+            var slot = FindBone(model.transform, "handslot.r") ??
+                       FindBone(model.transform, "hand.r");
+            if (slot != null && _weapons != null)
+                _weapons.SetHandAnchor(slot);
+
             _anim = gameObject.AddComponent<SkeletalAnimator>();
             var clips = ModelLibrary.RigMediumClips;
             var ok = _anim.Init(model, ModelLibrary.LoadAvatar(ModelLibrary.KnightModel),
@@ -56,6 +65,15 @@ namespace JpGame.Player
         private void OnAttackStarted()
         {
             if (_anim != null) _anim.PlayAttack();
+        }
+
+        private static Transform FindBone(Transform root, string boneName)
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                if (string.Equals(child.name, boneName,
+                        System.StringComparison.OrdinalIgnoreCase))
+                    return child;
+            return null;
         }
 
         private void Update()

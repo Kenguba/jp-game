@@ -54,7 +54,10 @@ namespace JpGame.Core
             Instance = this;
             Review = new BossReview();
             Hp = maxHp;
-            UnlockedRow = PlayerPrefs.GetInt("jpgame.unlockedRow", 0);
+            // Development mode (00007R, ken's order): every row — and
+            // with it every zone and the Boss area — is open from a
+            // fresh start, so no unlock progress is read or required.
+            UnlockedRow = KanaData.RowCount - 1;
         }
 
         private void Start()
@@ -162,8 +165,6 @@ namespace JpGame.Core
             if (UnlockedRow < KanaData.RowCount - 1)
             {
                 UnlockedRow++;
-                PlayerPrefs.SetInt("jpgame.unlockedRow", UnlockedRow);
-                PlayerPrefs.Save();
                 ZoneGate.OpenRow(UnlockedRow);
             }
             PickNextTarget();
