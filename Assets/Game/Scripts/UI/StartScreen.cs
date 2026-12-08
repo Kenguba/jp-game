@@ -141,7 +141,7 @@ namespace JpGame.UI
 
             var enter = MakeButton(panel.transform, "EnterButton", "进入游戏",
                 new Vector2(440f, 100f), AccentColor, 42);
-            enter.rectTransform.anchoredPosition = new Vector2(0f, -330f);
+            ((RectTransform)enter.transform).anchoredPosition = new Vector2(0f, -330f);
             enter.onClick.AddListener(ShowHome);
 
             var guest = MakeText(panel.transform, "GuestNote", "游客模式 · 无需注册", 22);
@@ -284,12 +284,12 @@ namespace JpGame.UI
 
             var backToLogin = MakeButton(card.transform, "BackToLogin", "返回登录",
                 new Vector2(210f, 74f), LockedColor, 28);
-            backToLogin.rectTransform.anchoredPosition = new Vector2(-118f, -140f);
+            ((RectTransform)backToLogin.transform).anchoredPosition = new Vector2(-118f, -140f);
             backToLogin.onClick.AddListener(ShowLogin);
 
             var close = MakeButton(card.transform, "CloseSettings", "关闭",
                 new Vector2(210f, 74f), OwnedColor, 28);
-            close.rectTransform.anchoredPosition = new Vector2(118f, -140f);
+            ((RectTransform)close.transform).anchoredPosition = new Vector2(118f, -140f);
             close.onClick.AddListener(() => _settingsPanel.SetActive(false));
 
             panel.SetActive(false);
