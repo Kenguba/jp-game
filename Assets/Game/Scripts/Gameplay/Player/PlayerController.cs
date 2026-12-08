@@ -7,6 +7,10 @@ namespace JpGame.Player
     /// Free-roam movement for the open world: mobile virtual joystick drives a
     /// CharacterController; the character faces its movement direction.
     /// Keyboard (WASD / arrows) works as an editor/desktop fallback.
+    /// Joystick input is camera-relative (00008R): pushing "up" moves away
+    /// from the camera, so movement stays natural after the player drags
+    /// the camera around — at the default camera yaw this is identical
+    /// to the old world-axis mapping.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
@@ -25,9 +29,27 @@ namespace JpGame.Player
 
         public bool IsDashing => _dashDistanceLeft > 0f;
 
+        /// <summary>Current world-space move direction from the stick
+        /// (camera-relative, zero when idle). Skills read this so a dash
+        /// follows the same direction the player is actually moving.</summary>
+        public Vector3 MoveDirection { get; private set; }
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+        }
+
+        /// <summary>Development-mode teleport: move the body without
+        /// the controller sweeping through everything in between.</summary>
+        public void TeleportTo(Vector3 position)
+        {
+            if (_controller == null) _controller = GetComponent<CharacterController>();
+            _dashDistanceLeft = 0f;
+            _velocity = Vector3.zero;
+            MoveDirection = Vector3.zero;
+            _controller.enabled = false;
+            transform.position = position;
+            _controller.enabled = true;
         }
 
         /// <summary>Starts a dash: the player covers distance along
@@ -55,7 +77,9 @@ namespace JpGame.Player
             }
 
             var input = ReadInput();
-            var move = new Vector3(input.x, 0f, input.y);
+            var camYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
+            var move = Quaternion.Euler(0f, camYaw, 0f) * new Vector3(input.x, 0f, input.y);
+            MoveDirection = move.sqrMagnitude > 0.001f ? move.normalized : Vector3.zero;
 
             if (move.sqrMagnitude > 0.001f)
             {

@@ -28,8 +28,13 @@ namespace JpGame.Weapons
 
                 var toTarget = comp.transform.position - Owner.position;
                 toTarget.y = 0f;
-                if (toTarget.sqrMagnitude < 0.0001f) continue;
-                if (Vector3.Angle(Owner.forward, toTarget) > Definition.arcAngle * 0.5f) continue;
+                // Point-blank (standing inside the target) has no
+                // meaningful angle — it is inside the arc by definition.
+                // The old code skipped such targets outright, so an
+                // overlapped monster could never be hit.
+                if (toTarget.sqrMagnitude >= 0.0001f &&
+                    Vector3.Angle(Owner.forward, toTarget) > Definition.arcAngle * 0.5f)
+                    continue;
 
                 target.TakeDamage(Definition.damage, Owner.gameObject);
             }

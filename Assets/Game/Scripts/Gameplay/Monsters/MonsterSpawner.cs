@@ -14,6 +14,11 @@ namespace JpGame.Monsters
     /// </summary>
     public class MonsterSpawner : MonoBehaviour
     {
+        /// <summary>Monster root height on flat ground: the root is the
+        /// capsule centre, so 1 m puts the capsule at 0..2 and the
+        /// model's feet on the ground.</summary>
+        public const float GroundRootY = 1f;
+
         public GameObject monsterPrefab;
         public Transform player;
         public float respawnDelay = 2.5f;
@@ -31,6 +36,9 @@ namespace JpGame.Monsters
         private void Start()
         {
             _zones = FindObjectsOfType<WorldZone>();
+            var island = 0;
+            var city = 0;
+            var boss = 0;
             foreach (var zone in _zones)
             {
                 if (zone.IsBossArea)
@@ -41,15 +49,19 @@ namespace JpGame.Monsters
                     // population (SpawnBossPopulation) still replaces
                     // them when a real Boss run begins.
                     SpawnCityZone(zone, 3);
+                    boss += 3;
                     continue;
                 }
                 if (zone.rowIndex >= KanaData.RowCount)
                 {
-                    SpawnCityPopulation(zone);
+                    city += SpawnCityPopulation(zone);
                     continue;
                 }
                 SpawnZonePopulation(zone);
+                island += KanaData.Row(zone.rowIndex).Count;
             }
+            Debug.Log($"[MonsterSpawner] populated {_zones.Length} zones: " +
+                      $"island={island}, city={city}, boss={boss}");
         }
 
         /// <summary>City targets keep coming: a dead one respawns in
@@ -63,9 +75,9 @@ namespace JpGame.Monsters
                     monster.Zone.IsBossArea)
                     continue;
                 if (Time.time - monster.DiedAt < cityRespawnDelay) continue;
-                monster.Respawn(
-                    monster.Zone.RandomPoint(_rng) + Vector3.up * 1f,
-                    monster.Kana);
+                var point = monster.Zone.RandomPoint(_rng);
+                point.y = GroundRootY;
+                monster.Respawn(point, monster.Kana);
             }
         }
 
@@ -105,7 +117,16 @@ namespace JpGame.Monsters
                 collider.radius = 0.5f;
             }
             go.name = "Monster";
-            go.transform.position = zone.RandomPoint(_rng) + Vector3.up * 1f;
+            // Zone bounds are tall volumes centred at y=2, so a raw
+            // RandomPoint rides 2 m up; the monster root is the capsule
+            // centre and belongs 1 m above the ground (capsule spans
+            // 0..2, model feet at 0). Spawning at the bounds height
+            // floated the capsule at y 2..4 — above every weapon test
+            // and the player's own capsule — which is why no hit ever
+            // registered before 00008R.
+            var spawnPoint = zone.RandomPoint(_rng);
+            spawnPoint.y = GroundRootY;
+            go.transform.position = spawnPoint;
             var monster = go.GetComponent<Monster>() ?? go.AddComponent<Monster>();
             if (monsterPrefab == null)
                 MonsterVisual.Attach(go, VisualKindFor(zone));
@@ -113,13 +134,14 @@ namespace JpGame.Monsters
             return monster;
         }
 
-        private void SpawnCityPopulation(WorldZone zone)
+        private int SpawnCityPopulation(WorldZone zone)
         {
             var count = zone.cityAreaIndex >= 0 &&
                         zone.cityAreaIndex < CityBuilder.CombatCounts.Length
                 ? CityBuilder.CombatCounts[zone.cityAreaIndex]
                 : 3;
             SpawnCityZone(zone, count);
+            return count;
         }
 
         /// <summary>

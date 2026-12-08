@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using JpGame.Gameplay;
 using JpGame.Player;
 using JpGame.UI;
 using JpGame.Weapons;
@@ -76,6 +77,7 @@ namespace JpGame.Core
             // Systems
             var systemsGo = new GameObject("Systems");
             systemsGo.AddComponent<GameManager>();
+            systemsGo.AddComponent<HitFeedback>();
             var spawner = systemsGo.AddComponent<MonsterSpawner>();
             spawner.player = playerGo.transform;
             if (builder.BossTrigger != null) builder.BossTrigger.spawner = spawner;
@@ -88,6 +90,7 @@ namespace JpGame.Core
             ui.BindAttack(attack);
             ui.BindSkills(skills);
             ui.BindMap(playerGo.transform);
+            ui.BindCamera(follow);
             if (ui.Joystick != null) playerController.joystick = ui.Joystick;
 
             Debug.Log("[WorldBootstrap] jp-game world built: island, 3 zones, boss area, weapons ready.");

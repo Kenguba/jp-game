@@ -5,12 +5,22 @@ namespace JpGame.Weapons
 {
     /// <summary>
     /// One pooled projectile (arrow / bullet). Flies straight, damages the
-    /// first IDamageable it touches (never its owner), then returns to the
-    /// pool. No Instantiate/Destroy at runtime — see ProjectilePool.
+    /// first IDamageable on its path (never its owner), stops at walls,
+    /// then returns to the pool. No Instantiate/Destroy at runtime — see
+    /// ProjectilePool.
+    ///
+    /// The hit test is a swept sphere cast along each frame's step, not
+    /// a physics trigger: at 60 m/s a trigger body teleports past a 1 m
+    /// capsule between physics steps on a slow device and never fires
+    /// OnTriggerEnter (the pre-00008R behaviour — bullets passed through
+    /// monsters point-blank). The cast covers the whole step, so speed
+    /// and frame rate can no longer tunnel through a target.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class Projectile : MonoBehaviour
     {
+        private static readonly RaycastHit[] Hits = new RaycastHit[8];
+
         private Vector3 _direction;
         private float _speed;
         private float _damage;
@@ -38,20 +48,39 @@ namespace JpGame.Weapons
         {
             if (!InFlight) return;
             var step = _speed * Time.deltaTime;
-            transform.position += _direction * step;
+            var origin = transform.position;
+
+            var count = Physics.SphereCastNonAlloc(
+                origin, 0.18f, _direction, Hits, step, ~0,
+                QueryTriggerInteraction.Ignore);
+            var found = false;
+            var best = default(RaycastHit);
+            for (var i = 0; i < count; i++)
+            {
+                var hit = Hits[i];
+                // Never hit the shooter (their capsule surrounds the
+                // hand the shot leaves from).
+                if (_attacker != null && hit.transform.IsChildOf(_attacker.transform))
+                    continue;
+                if (!found || hit.distance < best.distance)
+                {
+                    best = hit;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                var target = best.collider.GetComponentInParent<IDamageable>();
+                if (target != null && target.IsAlive)
+                    target.TakeDamage(_damage, _attacker);
+                Release();
+                return;
+            }
+
+            transform.position = origin + _direction * step;
             _travelled += step;
             if (_travelled >= _maxDistance) Release();
-        }
-
-        private void OnTriggerEnter(Collider other)
-        {
-            if (!InFlight) return;
-            if (_attacker != null && other.transform.IsChildOf(_attacker.transform)) return;
-
-            var target = other.GetComponentInParent<IDamageable>();
-            if (target != null && target.IsAlive)
-                target.TakeDamage(_damage, _attacker);
-            Release();
         }
 
         private void Release()

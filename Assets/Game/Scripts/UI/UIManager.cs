@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -7,6 +8,7 @@ using JpGame.Core;
 using JpGame.Data;
 using JpGame.Player;
 using JpGame.Weapons;
+using JpGame.World;
 
 namespace JpGame.UI
 {
@@ -28,7 +30,8 @@ namespace JpGame.UI
         public static UIManager Instance { get; private set; }
         public static bool IsAnyModalOpen => Instance != null &&
             (Instance._anyModalOpen ||
-             (Instance._map != null && Instance._map.IsOpen));
+             (Instance._map != null && Instance._map.IsOpen) ||
+             (Instance._devPanel != null && Instance._devPanel.activeSelf));
 
         private static readonly Color CardColor = new Color(0.08f, 0.09f, 0.12f, 0.72f);
         private static readonly Color ModalBgColor = new Color(0.08f, 0.09f, 0.12f, 0.94f);
@@ -62,6 +65,12 @@ namespace JpGame.UI
         private PlayerAttack _attack;
         private SkillController _skills;
         private MapView _map;
+        private CameraFollow _cameraFollow;
+        private Transform _playerTransform;
+        private GameObject _devPanel;
+        private Image _attackIcon;
+        private RectTransform _knobArrow;
+        private Image _knobArrowImage;
         private GameObject _crosshair;
         private Image _skillCooldownImage;
         private Text _skillCooldownText;
@@ -148,6 +157,22 @@ namespace JpGame.UI
             }
 
             RefreshCooldowns();
+            RefreshKnobArrow();
+        }
+
+        /// <summary>The joystick knob's chevron points along the stick
+        /// and fades in with its magnitude — direction feel at a glance.</summary>
+        private void RefreshKnobArrow()
+        {
+            if (_knobArrow == null || _knobArrowImage == null || Joystick == null) return;
+            var dir = Joystick.Direction;
+            var mag = dir.magnitude;
+            var color = _knobArrowImage.color;
+            color.a = Mathf.Clamp01(mag * 1.5f - 0.25f) * 0.95f;
+            _knobArrowImage.color = color;
+            if (mag > 0.05f)
+                _knobArrow.localRotation = Quaternion.Euler(
+                    0f, 0f, -Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg);
         }
 
         private void RefreshCooldowns()
@@ -314,6 +339,13 @@ namespace JpGame.UI
             if (_crosshair != null)
                 _crosshair.SetActive(definition != null &&
                     definition.archetype == WeaponArchetype.Gun);
+            // The attack button wears the equipped archetype's icon:
+            // crosshair for the gun (Peace Elite fire-button language),
+            // arrow for the bow, sword for everything else.
+            if (_attackIcon != null && definition != null)
+                _attackIcon.sprite = definition.archetype == WeaponArchetype.Gun
+                    ? GunIcon
+                    : definition.archetype == WeaponArchetype.Bow ? BowIcon : SwordIcon;
         }
 
         /// <summary>A minimal centre crosshair (two thin bars + dot),
@@ -372,11 +404,27 @@ namespace JpGame.UI
             _lastSkillName = null;
         }
 
-        /// <summary>Feeds the player transform to the minimap/full map.</summary>
+        /// <summary>Feeds the player transform to the minimap/full map
+        /// (and keeps it for the dev-mode teleport panel).</summary>
         public void BindMap(Transform player)
         {
             EnsureBuilt();
+            _playerTransform = player;
             _map?.Bind(player);
+        }
+
+        /// <summary>Wires the right-half drag surface to the follow
+        /// camera's orbit control.</summary>
+        public void BindCamera(CameraFollow follow)
+        {
+            EnsureBuilt();
+            _cameraFollow = follow;
+        }
+
+        /// <summary>One camera-drag step from the drag surface.</summary>
+        internal void ApplyCameraDrag(Vector2 delta)
+        {
+            if (_cameraFollow != null) _cameraFollow.DragRotate(delta.x, delta.y);
         }
 
         private void OnAttackButtonDown() => _attack?.PressAttack();
@@ -428,6 +476,11 @@ namespace JpGame.UI
             _safeAreaRoot = safeGo.AddComponent<RectTransform>();
             ApplySafeArea();
 
+            // The camera-drag surface goes in FIRST so every control
+            // built afterwards sits above it: drags that start on a
+            // button are captured by the button, drags on empty
+            // right-half screen rotate the camera.
+            BuildCameraDragSurface(_safeAreaRoot);
             BuildTopLeftStats(_safeAreaRoot);
             BuildTopCenterTarget(_safeAreaRoot);
             BuildTopRightHome(_safeAreaRoot);
@@ -437,6 +490,28 @@ namespace JpGame.UI
             _map = MapView.Build(_safeAreaRoot, null);
             BuildNoticeBar(_safeAreaRoot);
             BuildModals(canvasGo.transform);
+            BuildDevPanel(canvasGo.transform);
+        }
+
+        /// <summary>
+        /// Invisible right-half touch layer for camera drags (00008R).
+        /// Alpha 0 still raycasts, so empty-area drags land here while
+        /// buttons above it keep their own touches — multi-touch with
+        /// the joystick is just two pointer ids on two targets.
+        /// </summary>
+        private void BuildCameraDragSurface(Transform parent)
+        {
+            var go = new GameObject("CameraDragSurface");
+            go.transform.SetParent(parent, false);
+            var image = go.AddComponent<Image>();
+            image.color = new Color(1f, 1f, 1f, 0f);
+            var rect = image.rectTransform;
+            rect.anchorMin = new Vector2(0.45f, 0f);
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            var surface = go.AddComponent<CameraDragSurface>();
+            surface.manager = this;
         }
 
         private void ApplySafeArea()
@@ -508,12 +583,88 @@ namespace JpGame.UI
             Place(returnHomeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-28f, -24f), new Vector2(132f, 60f));
             returnHomeButton.onClick.AddListener(OnReturnHomeButton);
+
+            // Development mode (00008R): every level and map is directly
+            // selectable — this entry opens the destination panel. It
+            // sits left of the home button (below it is the minimap).
+            var devButton = MakeButton(parent, "DevModeButton", "开发模式",
+                new Vector2(132f, 60f), LockedColor, 24);
+            Place(devButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-172f, -24f), new Vector2(132f, 60f));
+            devButton.onClick.AddListener(() =>
+            {
+                if (_devPanel != null) _devPanel.SetActive(true);
+            });
+        }
+
+        /// <summary>
+        /// The dev-mode destination panel: one button per destination —
+        /// the three island rows, the Boss area and the five city
+        /// districts — tapping one teleports the player straight there
+        /// (PlayerController.TeleportTo) and closes the panel.
+        /// </summary>
+        private void BuildDevPanel(Transform parent)
+        {
+            var overlay = MakeImage(parent, "DevPanel", OverlayColor);
+            Stretch(overlay.rectTransform);
+
+            var card = MakeImage(overlay.transform, "Card", ModalBgColor);
+            card.rectTransform.sizeDelta = new Vector2(760f, 560f);
+
+            var title = MakeText(card.transform, "Title", "开发模式 · 选择目的地", 36,
+                TextAnchor.MiddleCenter);
+            title.color = SelectedColor;
+            title.rectTransform.anchoredPosition = new Vector2(0f, 224f);
+            title.rectTransform.sizeDelta = new Vector2(700f, 56f);
+
+            var destinations = new List<(string, Vector3)>
+            {
+                ("あ行区", WorldBuilder.ZoneCenters[0]),
+                ("か行区", WorldBuilder.ZoneCenters[1]),
+                ("さ行区", WorldBuilder.ZoneCenters[2]),
+                ("Boss 区", WorldBuilder.BossCenter),
+            };
+            foreach (var landmark in CityBuilder.Landmarks)
+                destinations.Add((landmark.Name, landmark.Position));
+
+            for (var i = 0; i < destinations.Count; i++)
+            {
+                var (label, point) = destinations[i];
+                var column = i % 3;
+                var row = i / 3;
+                var button = MakeButton(card.transform, "Dest_" + label, label,
+                    new Vector2(216f, 84f), OwnedColor, 28);
+                button.GetComponent<RectTransform>().anchoredPosition =
+                    new Vector2((column - 1) * 236f, 130f - row * 108f);
+                var target = point + Vector3.up;
+                button.onClick.AddListener(() => TeleportPlayerTo(target));
+            }
+
+            var close = MakeButton(card.transform, "CloseButton", "关闭",
+                new Vector2(216f, 72f), LockedColor, 28);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -224f);
+            close.onClick.AddListener(() => _devPanel.SetActive(false));
+
+            overlay.gameObject.SetActive(false);
+            _devPanel = overlay.gameObject;
+        }
+
+        private void TeleportPlayerTo(Vector3 position)
+        {
+            if (_devPanel != null) _devPanel.SetActive(false);
+            var controller = _playerTransform != null
+                ? _playerTransform.GetComponent<PlayerController>()
+                : null;
+            if (controller != null) controller.TeleportTo(position);
         }
 
         private void BuildJoystick(Transform parent)
         {
             // Floating joystick: an invisible touch zone over the screen's
             // lower-left; the base disc materialises under the thumb.
+            // 00008R skin: layered translucent discs — a soft under-glow,
+            // a rim-lit ring for the base, and a highlighted knob with a
+            // direction chevron (Wild Rift / Honor of Kings language).
             var zone = MakeImage(parent, "JoystickZone", new Color(1f, 1f, 1f, 0f));
             var zoneRect = zone.rectTransform;
             zoneRect.anchorMin = new Vector2(0f, 0f);
@@ -522,15 +673,35 @@ namespace JpGame.UI
             zoneRect.offsetMin = Vector2.zero;
             zoneRect.offsetMax = Vector2.zero;
 
-            var baseImg = MakeImage(zone.transform, "JoystickBase", new Color(1f, 1f, 1f, 0.14f));
+            var baseImg = MakeImage(zone.transform, "JoystickBase", new Color(0.1f, 0.14f, 0.2f, 0.4f));
+            baseImg.sprite = DiscSprite;
             baseImg.raycastTarget = false;
             Place(baseImg.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(190f, 190f), new Vector2(240f, 240f));
             baseImg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
 
-            var knobImg = MakeImage(baseImg.transform, "Knob", new Color(1f, 1f, 1f, 0.5f));
+            var ring = MakeImage(baseImg.transform, "BaseRing", new Color(0.75f, 0.85f, 1f, 0.85f));
+            ring.sprite = RingSprite;
+            ring.raycastTarget = false;
+            Stretch(ring.rectTransform);
+
+            var knobImg = MakeImage(baseImg.transform, "Knob", new Color(0.92f, 0.96f, 1f, 0.95f));
+            knobImg.sprite = KnobSprite;
             knobImg.raycastTarget = false;
             knobImg.rectTransform.sizeDelta = new Vector2(96f, 96f);
+
+            var arrowHolder = new GameObject("KnobArrow");
+            arrowHolder.transform.SetParent(knobImg.transform, false);
+            _knobArrow = arrowHolder.AddComponent<RectTransform>();
+            _knobArrow.anchorMin = _knobArrow.anchorMax = new Vector2(0.5f, 0.5f);
+            _knobArrow.pivot = new Vector2(0.5f, 0.5f);
+            _knobArrow.sizeDelta = new Vector2(96f, 96f);
+            _knobArrowImage = MakeImage(arrowHolder.transform, "Chevron",
+                new Color(0.2f, 0.35f, 0.55f, 0f));
+            _knobArrowImage.sprite = ChevronSprite;
+            _knobArrowImage.raycastTarget = false;
+            Place(_knobArrowImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 26f), new Vector2(34f, 24f));
 
             var joy = zone.gameObject.AddComponent<VirtualJoystick>();
             joy.baseRect = baseImg.rectTransform;
@@ -561,20 +732,20 @@ namespace JpGame.UI
             Place(weaponStatusText.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(18f, 10f), new Vector2(264f, 34f));
 
-            var attack = MakeFanButton(parent, "AttackButton", "攻击", 168f,
-                new Vector2(-40f, 40f), new Color(0.85f, 0.3f, 0.3f, 0.78f), 42,
-                out _, out _);
+            var attack = MakeFanButton(parent, "AttackButton", null, SwordIcon, 168f,
+                new Vector2(-40f, 40f), new Color(0.85f, 0.3f, 0.3f, 0.78f),
+                out _, out _, out _attackIcon);
             attack.onDown.AddListener(OnAttackButtonDown);
             attack.onUp.AddListener(OnAttackButtonUp);
 
-            var dash = MakeFanButton(parent, "DashButton", "疾风", 104f,
-                new Vector2(-238f, 44f), new Color(0.25f, 0.55f, 0.85f, 0.72f), 26,
-                out _dashCooldownImage, out _dashCooldownText);
+            var dash = MakeFanButton(parent, "DashButton", "疾风", DashIcon, 104f,
+                new Vector2(-238f, 44f), new Color(0.25f, 0.55f, 0.85f, 0.72f),
+                out _dashCooldownImage, out _dashCooldownText, out _);
             dash.onDown.AddListener(OnDashButtonDown);
 
-            var skill = MakeFanButton(parent, "SkillButton", "技能", 118f,
-                new Vector2(-196f, 168f), new Color(0.55f, 0.4f, 0.85f, 0.72f), 25,
-                out _skillCooldownImage, out _skillCooldownText);
+            var skill = MakeFanButton(parent, "SkillButton", "技能", SkillIcon, 118f,
+                new Vector2(-196f, 168f), new Color(0.55f, 0.4f, 0.85f, 0.72f),
+                out _skillCooldownImage, out _skillCooldownText, out _);
             skill.onDown.AddListener(OnSkillButtonDown);
             _skillNameText = skill.GetComponentInChildren<Text>();
 
@@ -582,17 +753,35 @@ namespace JpGame.UI
                 new Vector2(88f, 88f), new Color(0.16f, 0.35f, 0.22f, 0.72f), 22);
             Place(nextWeaponButton.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-84f, 252f), new Vector2(88f, 88f));
+            // Round MOBA skin for the switch button too: disc + swap
+            // icon, no text block (the Button wiring stays untouched).
+            var switchImage = nextWeaponButton.GetComponent<Image>();
+            if (switchImage != null) switchImage.sprite = DiscSprite;
+            var switchLabel = nextWeaponButton.GetComponentInChildren<Text>();
+            if (switchLabel != null) switchLabel.gameObject.SetActive(false);
+            var switchIcon = MakeImage(nextWeaponButton.transform, "SwitchIcon", Color.white);
+            switchIcon.sprite = SwitchIcon;
+            switchIcon.raycastTarget = false;
+            Place(switchIcon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(52f, 52f));
         }
 
-        /// <summary>Builds one round fan button with a radial cooldown
-        /// sweep overlay and a seconds label (both raycast-transparent).</summary>
+        /// <summary>
+        /// Builds one round fan button (00008R skin): a layered disc —
+        /// tinted body, rim-light ring, real iconography instead of a
+        /// lone text character, and a small caption along the bottom —
+        /// with a radial cooldown sweep overlay and a seconds label
+        /// (both raycast-transparent). Layout/size come from the caller
+        /// and are unchanged from the square-button era.
+        /// </summary>
         private PressButton MakeFanButton(Transform parent, string name, string label,
-            float size, Vector2 position, Color color, int fontSize,
-            out Image cooldownImage, out Text cooldownText)
+            Sprite icon, float size, Vector2 position, Color color,
+            out Image cooldownImage, out Text cooldownText, out Image iconImage)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
+            image.sprite = DiscSprite;
             image.color = color;
             var rect = image.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
@@ -603,13 +792,34 @@ namespace JpGame.UI
             var press = go.AddComponent<PressButton>();
             press.feedbackTarget = rect;
 
-            var labelText = MakeText(go.transform, "Label", label, fontSize,
-                TextAnchor.MiddleCenter);
-            Stretch(labelText.rectTransform);
+            var rim = MakeImage(go.transform, "Rim", new Color(1f, 1f, 1f, 0.5f));
+            rim.sprite = RingSprite;
+            rim.raycastTarget = false;
+            Stretch(rim.rectTransform);
+
+            iconImage = MakeImage(go.transform, "Icon", Color.white);
+            iconImage.sprite = icon;
+            iconImage.raycastTarget = false;
+            var iconSize = size * 0.52f;
+            Place(iconImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                label == null ? Vector2.zero : new Vector2(0f, size * 0.09f),
+                new Vector2(iconSize, iconSize));
+
+            if (label != null)
+            {
+                var labelText = MakeText(go.transform, "Label", label, 21,
+                    TextAnchor.MiddleCenter);
+                var lrt = labelText.rectTransform;
+                lrt.anchorMin = new Vector2(0.08f, 0.06f);
+                lrt.anchorMax = new Vector2(0.92f, 0.34f);
+                lrt.offsetMin = Vector2.zero;
+                lrt.offsetMax = Vector2.zero;
+            }
 
             var cdGo = new GameObject("CooldownSweep");
             cdGo.transform.SetParent(go.transform, false);
             cooldownImage = cdGo.AddComponent<Image>();
+            cooldownImage.sprite = DiscSprite;
             cooldownImage.color = new Color(0f, 0f, 0f, 0.55f);
             cooldownImage.type = Image.Type.Filled;
             cooldownImage.fillMethod = Image.FillMethod.Radial360;
@@ -685,6 +895,153 @@ namespace JpGame.UI
             overlay.gameObject.SetActive(false);
             return overlay.gameObject;
         }
+
+        // ---- procedural button sprites (00008R skin) -------------------
+        // Every HUD disc and icon is drawn once into a texture at first
+        // use: layered translucent discs with a rim light, and white
+        // glyph icons the buttons tint — no image assets in the APK.
+
+        private delegate Color PixelShader(float x, float y);
+
+        private static Sprite _discSprite;
+        private static Sprite _ringSprite;
+        private static Sprite _knobSprite;
+        private static Sprite _chevronSprite;
+        private static Sprite _swordIcon;
+        private static Sprite _bowIcon;
+        private static Sprite _gunIcon;
+        private static Sprite _dashIcon;
+        private static Sprite _skillIcon;
+        private static Sprite _switchIcon;
+
+        private static Sprite DiscSprite => _discSprite ??= MakeSprite(256, (x, y) =>
+        {
+            var r = Mathf.Sqrt(x * x + y * y);
+            if (r >= 1f) return Color.clear;
+            var v = 0.8f + 0.14f * (1f - r) + 0.08f * y;
+            if (r > 0.88f) v += 0.4f * (1f - Mathf.Abs(r - 0.95f) / 0.07f);
+            var a = 1f - Mathf.SmoothStep(0.985f, 1f, r);
+            return new Color(v, v, v, a);
+        });
+
+        private static Sprite RingSprite => _ringSprite ??= MakeSprite(256, (x, y) =>
+        {
+            var r = Mathf.Sqrt(x * x + y * y);
+            if (r >= 1f || r < 0.58f) return Color.clear;
+            var band = 1f - Mathf.Abs(r - 0.93f) / 0.35f;
+            var a = (0.18f + 0.82f * Mathf.Clamp01(band)) *
+                    (1f - Mathf.SmoothStep(0.97f, 1f, r));
+            return new Color(1f, 1f, 1f, a);
+        });
+
+        private static Sprite KnobSprite => _knobSprite ??= MakeSprite(128, (x, y) =>
+        {
+            var r = Mathf.Sqrt(x * x + y * y);
+            if (r >= 1f) return Color.clear;
+            var v = 0.82f + 0.22f * (y * 0.5f + 0.5f) - 0.12f * r;
+            if (r > 0.86f) v += 0.3f * (1f - Mathf.Abs(r - 0.94f) / 0.08f);
+            var a = 1f - Mathf.SmoothStep(0.985f, 1f, r);
+            return new Color(v, v, v, a);
+        });
+
+        private static Sprite ChevronSprite => _chevronSprite ??= MakeSprite(128, (x, y) =>
+            Glyph(Mathf.Min(
+                SegDist(x, y, -0.45f, -0.3f, 0f, 0.38f),
+                SegDist(x, y, 0f, 0.38f, 0.45f, -0.3f)), 0.17f));
+
+        private static Sprite SwordIcon => _swordIcon ??= MakeSprite(128, (x, y) =>
+            Max(
+                Max(Glyph(SegDist(x, y, -0.12f, -0.12f, 0.52f, 0.52f), 0.1f),
+                    Glyph(SegDist(x, y, -0.32f, 0.06f, 0.06f, -0.32f), 0.085f)),
+                Max(Glyph(SegDist(x, y, -0.12f, -0.12f, -0.4f, -0.4f), 0.08f),
+                    Glyph(Mathf.Sqrt((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f)), 0.1f))));
+
+        private static Sprite BowIcon => _bowIcon ??= MakeSprite(128, (x, y) =>
+            Max(
+                Max(Glyph(SegDist(x, y, 0f, -0.55f, 0f, 0.34f), 0.075f),
+                    Glyph(SegDist(x, y, 0f, 0.62f, -0.24f, 0.26f), 0.09f)),
+                Max(Glyph(SegDist(x, y, 0f, 0.62f, 0.24f, 0.26f), 0.09f),
+                    Max(Glyph(SegDist(x, y, 0f, -0.32f, -0.22f, -0.58f), 0.08f),
+                        Glyph(SegDist(x, y, 0f, -0.32f, 0.22f, -0.58f), 0.08f)))));
+
+        private static Sprite GunIcon => _gunIcon ??= MakeSprite(128, (x, y) =>
+        {
+            var r = Mathf.Sqrt(x * x + y * y);
+            var ring = Glyph(Mathf.Abs(r - 0.5f), 0.075f);
+            var ticks = Max(
+                Max(Glyph(SegDist(x, y, 0f, 0.64f, 0f, 0.88f), 0.075f),
+                    Glyph(SegDist(x, y, 0f, -0.64f, 0f, -0.88f), 0.075f)),
+                Max(Glyph(SegDist(x, y, 0.64f, 0f, 0.88f, 0f), 0.075f),
+                    Glyph(SegDist(x, y, -0.64f, 0f, -0.88f, 0f), 0.075f)));
+            var dot = Glyph(r, 0.09f);
+            return Max(ring, Max(ticks, dot));
+        });
+
+        private static Sprite DashIcon => _dashIcon ??= MakeSprite(128, (x, y) =>
+            Max(
+                Max(Glyph(SegDist(x, y, -0.58f, -0.4f, -0.14f, 0f), 0.12f),
+                    Glyph(SegDist(x, y, -0.14f, 0f, -0.58f, 0.4f), 0.12f)),
+                Max(Glyph(SegDist(x, y, -0.12f, -0.4f, 0.32f, 0f), 0.12f),
+                    Glyph(SegDist(x, y, 0.32f, 0f, -0.12f, 0.4f), 0.12f))));
+
+        private static Sprite SkillIcon => _skillIcon ??= MakeSprite(128, (x, y) =>
+        {
+            var star = Mathf.Pow(Mathf.Abs(x), 0.55f) + Mathf.Pow(Mathf.Abs(y), 0.55f);
+            var a = 1f - Mathf.SmoothStep(0.68f, 0.78f, star);
+            var r = Mathf.Sqrt(x * x + y * y);
+            return Max(new Color(1f, 1f, 1f, a), Glyph(r, 0.12f));
+        });
+
+        private static Sprite SwitchIcon => _switchIcon ??= MakeSprite(128, (x, y) =>
+        {
+            var r = Mathf.Sqrt(x * x + y * y);
+            var angle = Mathf.Atan2(y, x) * Mathf.Rad2Deg;
+            if (angle < 0f) angle += 360f;
+            var onArc = (angle > 25f && angle < 155f) || (angle > 205f && angle < 335f);
+            var arc = onArc ? Glyph(Mathf.Abs(r - 0.55f), 0.1f) : Color.clear;
+            var headA = Glyph(Mathf.Sqrt(
+                (x - -0.5f) * (x - -0.5f) + (y - 0.24f) * (y - 0.24f)), 0.14f);
+            var headB = Glyph(Mathf.Sqrt(
+                (x - 0.5f) * (x - 0.5f) + (y + 0.24f) * (y + 0.24f)), 0.14f);
+            return Max(arc, Max(headA, headB));
+        });
+
+        private static Sprite MakeSprite(int size, PixelShader shader)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+            for (var py = 0; py < size; py++)
+            for (var px = 0; px < size; px++)
+            {
+                var x = (px + 0.5f) / size * 2f - 1f;
+                var y = (py + 0.5f) / size * 2f - 1f;
+                pixels[py * size + px] = shader(x, y);
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>Distance from a point to a segment (icon drawing).</summary>
+        private static float SegDist(float px, float py, float ax, float ay, float bx, float by)
+        {
+            var dx = bx - ax;
+            var dy = by - ay;
+            var t = Mathf.Clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy));
+            var cx = ax + dx * t;
+            var cy = ay + dy * t;
+            return Mathf.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+        }
+
+        /// <summary>A soft white glyph from a distance field.</summary>
+        private static Color Glyph(float distance, float thickness)
+        {
+            var a = 1f - Mathf.SmoothStep(thickness - 0.035f, thickness + 0.035f, distance);
+            return new Color(1f, 1f, 1f, a);
+        }
+
+        private static Color Max(Color a, Color b) => a.a >= b.a ? a : b;
 
         private static Image MakeImage(Transform parent, string name, Color color)
         {
@@ -796,6 +1153,39 @@ namespace JpGame.UI
         {
             if (feedbackTarget != null)
                 feedbackTarget.localScale = new Vector3(scale, scale, 1f);
+        }
+    }
+
+    /// <summary>
+    /// Right-half camera-drag surface (00008R): forwards its own
+    /// pointer's drag deltas to the follow camera through UIManager.
+    /// The EventSystem routes a drag to whatever received the
+    /// pointer-down, so drags that start on a button never reach this
+    /// surface, button drags never leak into camera movement, and this
+    /// pointer and the joystick's pointer work simultaneously.
+    /// </summary>
+    public class CameraDragSurface : MonoBehaviour, IPointerDownHandler,
+        IDragHandler, IPointerUpHandler
+    {
+        public UIManager manager;
+
+        private int _activePointer = -1;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (_activePointer == -1) _activePointer = eventData.pointerId;
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId != _activePointer) return;
+            if (UIManager.IsAnyModalOpen) return;
+            if (manager != null) manager.ApplyCameraDrag(eventData.delta);
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (eventData.pointerId == _activePointer) _activePointer = -1;
         }
     }
 }

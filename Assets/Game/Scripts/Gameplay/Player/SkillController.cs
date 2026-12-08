@@ -90,10 +90,11 @@ namespace JpGame.Player
         public bool CastDash()
         {
             if (Time.time < _dashReadyAt || _movement == null) return false;
-            var direction = transform.forward;
-            var stick = _movement.joystick != null ? _movement.joystick.Direction : Vector2.zero;
-            if (stick.sqrMagnitude > 0.04f)
-                direction = new Vector3(stick.x, 0f, stick.y).normalized;
+            // Dash along the actual (camera-relative) move direction;
+            // the old world-axis stick conversion would dash sideways
+            // once the camera has been dragged around.
+            var direction = _movement.MoveDirection;
+            if (direction.sqrMagnitude < 0.001f) direction = transform.forward;
             _movement.Dash(direction, DashDistance, DashDuration);
             _dashReadyAt = Time.time + DashSpec.Cooldown;
             OnSkillCast?.Invoke();
