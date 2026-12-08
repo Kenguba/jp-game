@@ -18,13 +18,42 @@ namespace JpGame.Player
         private CharacterController _controller;
         private Vector3 _velocity;
 
+        // Dash state (driven by SkillController through Dash()).
+        private Vector3 _dashDirection;
+        private float _dashDistanceLeft;
+        private float _dashSpeed;
+
+        public bool IsDashing => _dashDistanceLeft > 0f;
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
         }
 
+        /// <summary>Starts a dash: the player covers distance along
+        /// worldDirection over duration seconds, overriding normal
+        /// movement until the distance is spent.</summary>
+        public void Dash(Vector3 worldDirection, float distance, float duration)
+        {
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude < 0.001f || duration <= 0f) return;
+            _dashDirection = worldDirection.normalized;
+            _dashDistanceLeft = distance;
+            _dashSpeed = distance / duration;
+            transform.rotation = Quaternion.LookRotation(_dashDirection, Vector3.up);
+        }
+
         private void Update()
         {
+            if (IsDashing)
+            {
+                var step = Mathf.Min(_dashSpeed * Time.deltaTime, _dashDistanceLeft);
+                _dashDistanceLeft -= step;
+                _velocity.y = Physics.gravity.y * Time.deltaTime; // stay grounded
+                _controller.Move(_dashDirection * step + _velocity * Time.deltaTime);
+                return;
+            }
+
             var input = ReadInput();
             var move = new Vector3(input.x, 0f, input.y);
 

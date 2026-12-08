@@ -4,33 +4,96 @@ using UnityEngine.EventSystems;
 namespace JpGame.UI
 {
     /// <summary>
-    /// Minimal on-screen joystick: drag inside the base circle; Direction is a
-    /// normalized Vector2 (x = right, y = forward) read by PlayerController.
-    /// Attach to the joystick base UI element, with the knob as a child image.
+    /// Floating MOBA-style joystick. The component sits on an invisible
+    /// touch zone covering the left part of the screen; wherever the
+    /// thumb lands inside the zone becomes the stick's origin, the knob
+    /// follows within the radius, and when the thumb drags past the
+    /// radius the base itself glides along so the direction never
+    /// saturates early. On release the base eases back to its home
+    /// corner. PlayerController only ever reads Direction.
     /// </summary>
-    public class VirtualJoystick : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
+    public class VirtualJoystick : MonoBehaviour, IPointerDownHandler,
+        IDragHandler, IPointerUpHandler
     {
-        public RectTransform knob;
-        public float radius = 60f;
+        [Tooltip("The stick's base disc (a child of the touch zone).")]
+        public RectTransform baseRect;
+        [Tooltip("The knob disc (a child of the base).")]
+        public RectTransform knobRect;
+        [Tooltip("Stick radius in UI units.")]
+        public float radius = 110f;
 
+        /// <summary>Current stick direction, magnitude 0..1.</summary>
         public Vector2 Direction { get; private set; }
 
-        public void OnPointerDown(PointerEventData eventData) => OnDrag(eventData);
+        private RectTransform _zone;
+        private Vector2 _home;
+        private int _activePointer = -1;
+        private bool _returning;
+
+        private void Awake()
+        {
+            _zone = (RectTransform)transform;
+            if (baseRect != null) _home = baseRect.anchoredPosition;
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (_activePointer != -1 || baseRect == null) return;
+            _activePointer = eventData.pointerId;
+            _returning = false;
+            if (ToLocal(eventData.position, out var local))
+                baseRect.anchoredPosition = local;
+            UpdateStick(eventData.position);
+        }
 
         public void OnDrag(PointerEventData eventData)
         {
-            var baseRect = (RectTransform)transform;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                baseRect, eventData.position, eventData.pressEventCamera, out var local);
-            var clamped = Vector2.ClampMagnitude(local, radius);
-            Direction = clamped / radius;
-            if (knob != null) knob.anchoredPosition = clamped;
+            if (eventData.pointerId != _activePointer) return;
+            UpdateStick(eventData.position);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
+            if (eventData.pointerId != _activePointer) return;
+            _activePointer = -1;
             Direction = Vector2.zero;
-            if (knob != null) knob.anchoredPosition = Vector2.zero;
+            if (knobRect != null) knobRect.anchoredPosition = Vector2.zero;
+            _returning = true;
+        }
+
+        private void Update()
+        {
+            if (!_returning || baseRect == null) return;
+            baseRect.anchoredPosition = Vector2.Lerp(
+                baseRect.anchoredPosition, _home, 14f * Time.deltaTime);
+            if ((baseRect.anchoredPosition - _home).sqrMagnitude < 4f)
+            {
+                baseRect.anchoredPosition = _home;
+                _returning = false;
+            }
+        }
+
+        private void UpdateStick(Vector2 screenPosition)
+        {
+            if (baseRect == null || knobRect == null) return;
+            if (!ToLocal(screenPosition, out var local)) return;
+
+            var delta = local - baseRect.anchoredPosition;
+            if (delta.magnitude > radius)
+            {
+                // Thumb outran the stick: glide the base along with it,
+                // keeping the knob pinned at the rim.
+                baseRect.anchoredPosition += delta - delta.normalized * radius;
+                delta = delta.normalized * radius;
+            }
+            knobRect.anchoredPosition = delta;
+            Direction = delta / radius;
+        }
+
+        private bool ToLocal(Vector2 screenPosition, out Vector2 local)
+        {
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _zone, screenPosition, null, out local);
         }
     }
 }

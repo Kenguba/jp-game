@@ -48,6 +48,31 @@ namespace JpGame.Gameplay
             "Models/Environment/Nature/rock_smallA",
         };
 
+        /// <summary>Sh4rkDev Everyday NPCs (Humanoid, own Idle/Walk/Run
+        /// clips in each file). The sample's third character (zombie) is
+        /// deliberately not referenced anywhere.</summary>
+        public const string OfficeWorkerModel = "Models/Characters/Npcs/NPC_OfficeWorker";
+        public const string NurseModel = "Models/Characters/Npcs/NPC_Nurse";
+
+        /// <summary>Modern-city building stock (Kobo town buildings,
+        /// fitted by height in CityBuilder's layout table).</summary>
+        public const string CityPrefix = "Models/Environment/City/";
+
+        /// <summary>DPC sampler street props for the city district.</summary>
+        public static readonly string[] CityPropModels =
+        {
+            "Models/Environment/City/JB_Vending_Red_On",
+            "Models/Environment/City/JB_Capsule_Machine_Row",
+            "Models/Environment/City/JB_Ticket_Machine",
+            "Models/Environment/City/JB_Crossing_Signal_Left_Lit",
+            "Models/Environment/City/JB_Pivot_Arm_Lowered",
+            "Models/Environment/City/JB_Red_Postbox",
+            "Models/Environment/City/JB_Transformer_Pole",
+            "Models/Environment/City/JB_Ramen_Noren",
+            "Models/Environment/City/JB_Maple_Late_Autumn",
+            "Models/Environment/City/JS_Yard_Tree_Cherry",
+        };
+
         /// <summary>Shared KayKit Rig_Medium animation files (Humanoid
         /// clips that retarget onto every KayKit-rigged body).</summary>
         public static readonly string[] RigMediumClips =

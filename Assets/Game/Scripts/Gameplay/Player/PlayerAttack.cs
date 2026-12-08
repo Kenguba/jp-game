@@ -57,6 +57,24 @@ namespace JpGame.Player
             }
         }
 
+        /// <summary>HUD attack button pressed: attack toward the facing
+        /// direction (the MOBA fan button path — no tap raycast).</summary>
+        public void PressAttack()
+        {
+            if (weaponController == null || _pressing) return;
+            _aimPoint = transform.position + transform.forward * 12f + Vector3.up * 1.2f;
+            _pressing = true;
+            weaponController.AttackDown(_aimPoint);
+        }
+
+        /// <summary>HUD attack button released (bow draw release).</summary>
+        public void ReleaseAttack()
+        {
+            if (!_pressing) return;
+            _pressing = false;
+            weaponController?.AttackUp(_aimPoint);
+        }
+
         private static bool IsPointerOverUI()
         {
             var es = EventSystem.current;

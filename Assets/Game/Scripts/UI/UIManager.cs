@@ -1,8 +1,11 @@
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using JpGame.Core;
 using JpGame.Data;
+using JpGame.Player;
 using JpGame.Weapons;
 
 namespace JpGame.UI
@@ -12,16 +15,20 @@ namespace JpGame.UI
     /// - top-left: HP, score, current gojuon row progress
     /// - top-center: quest target romaji + hint + replay pronunciation button
     /// - boss review banner (mistake count / active Boss review) + transient notice
-    /// - top-right: return to home screen button
-    /// - bottom-left: virtual joystick for mobile free-roam
-    /// - bottom-right: weapon bar (name, status/ammo, next-weapon button)
+    /// - top-right: return-to-home button + minimap (tap opens full map)
+    /// - bottom-left: floating joystick (origin follows the thumb)
+    /// - bottom-right: MOBA fan cluster — big attack button, skill and
+    ///   dash buttons with radial cooldown sweeps, weapon switch; the
+    ///   weapon name/status sit in a compact card above the fan
     /// - center modals: row clear (with stars), boss clear, game over
     /// Built procedurally in code (same palette & font as LoadingScreen / StartScreen).
     /// </summary>
     public class UIManager : MonoBehaviour
     {
         public static UIManager Instance { get; private set; }
-        public static bool IsAnyModalOpen => Instance != null && Instance._anyModalOpen;
+        public static bool IsAnyModalOpen => Instance != null &&
+            (Instance._anyModalOpen ||
+             (Instance._map != null && Instance._map.IsOpen));
 
         private static readonly Color CardColor = new Color(0.08f, 0.09f, 0.12f, 0.72f);
         private static readonly Color ModalBgColor = new Color(0.08f, 0.09f, 0.12f, 0.94f);
@@ -52,6 +59,15 @@ namespace JpGame.UI
         public VirtualJoystick Joystick { get; private set; }
 
         private WeaponController _weapons;
+        private PlayerAttack _attack;
+        private SkillController _skills;
+        private MapView _map;
+        private Image _skillCooldownImage;
+        private Text _skillCooldownText;
+        private Text _skillNameText;
+        private string _lastSkillName;
+        private Image _dashCooldownImage;
+        private Text _dashCooldownText;
         private Canvas _canvas;
         private RectTransform _safeAreaRoot;
         private Rect _lastSafeArea;
@@ -128,6 +144,37 @@ namespace JpGame.UI
                 _noticeTimer -= Time.unscaledDeltaTime;
                 if (_noticeTimer <= 0f && _noticeObj != null)
                     _noticeObj.SetActive(false);
+            }
+
+            RefreshCooldowns();
+        }
+
+        private void RefreshCooldowns()
+        {
+            if (_skills == null) return;
+            if (_skillCooldownImage != null)
+            {
+                var left = _skills.WeaponSkillCooldown01;
+                _skillCooldownImage.fillAmount = left;
+                if (_skillCooldownText != null)
+                    _skillCooldownText.text = left > 0f
+                        ? Mathf.CeilToInt(_skills.WeaponSkillSecondsLeft).ToString()
+                        : "";
+                var name = _skills.WeaponSkillName;
+                if (name != _lastSkillName)
+                {
+                    _lastSkillName = name;
+                    if (_skillNameText != null) _skillNameText.text = name;
+                }
+            }
+            if (_dashCooldownImage != null)
+            {
+                var left = _skills.DashCooldown01;
+                _dashCooldownImage.fillAmount = left;
+                if (_dashCooldownText != null)
+                    _dashCooldownText.text = left > 0f
+                        ? Mathf.CeilToInt(_skills.DashSecondsLeft).ToString()
+                        : "";
             }
         }
 
@@ -273,6 +320,36 @@ namespace JpGame.UI
 
         public void OnNextWeaponButton() => _weapons?.SwitchNext();
 
+        // Fan cluster bindings (called once by WorldBootstrap) --------------
+
+        /// <summary>Wires the big fan attack button to PlayerAttack's
+        /// press/release path (facing-direction aim, bow draw works).</summary>
+        public void BindAttack(PlayerAttack attack)
+        {
+            EnsureBuilt();
+            _attack = attack;
+        }
+
+        /// <summary>Wires the skill/dash fan buttons + cooldown sweeps.</summary>
+        public void BindSkills(SkillController skills)
+        {
+            EnsureBuilt();
+            _skills = skills;
+            _lastSkillName = null;
+        }
+
+        /// <summary>Feeds the player transform to the minimap/full map.</summary>
+        public void BindMap(Transform player)
+        {
+            EnsureBuilt();
+            _map?.Bind(player);
+        }
+
+        private void OnAttackButtonDown() => _attack?.PressAttack();
+        private void OnAttackButtonUp() => _attack?.ReleaseAttack();
+        private void OnSkillButtonDown() => _skills?.CastWeaponSkill();
+        private void OnDashButtonDown() => _skills?.CastDash();
+
         // Button hooks -------------------------------------------------------
 
         public void OnStartButton()
@@ -321,7 +398,8 @@ namespace JpGame.UI
             BuildTopCenterTarget(_safeAreaRoot);
             BuildTopRightHome(_safeAreaRoot);
             BuildJoystick(_safeAreaRoot);
-            BuildWeaponBar(_safeAreaRoot);
+            BuildActionCluster(_safeAreaRoot);
+            _map = MapView.Build(_safeAreaRoot, null);
             BuildNoticeBar(_safeAreaRoot);
             BuildModals(canvasGo.transform);
         }
@@ -391,47 +469,126 @@ namespace JpGame.UI
         private void BuildTopRightHome(Transform parent)
         {
             returnHomeButton = MakeButton(parent, "ReturnHomeButton", "主页",
-                new Vector2(150f, 68f), LockedColor, 28);
+                new Vector2(132f, 60f), LockedColor, 26);
             Place(returnHomeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -24f), new Vector2(150f, 68f));
+                new Vector2(-28f, -24f), new Vector2(132f, 60f));
             returnHomeButton.onClick.AddListener(OnReturnHomeButton);
         }
 
         private void BuildJoystick(Transform parent)
         {
-            var baseImg = MakeImage(parent, "VirtualJoystick", new Color(1f, 1f, 1f, 0.16f));
+            // Floating joystick: an invisible touch zone over the screen's
+            // lower-left; the base disc materialises under the thumb.
+            var zone = MakeImage(parent, "JoystickZone", new Color(1f, 1f, 1f, 0f));
+            var zoneRect = zone.rectTransform;
+            zoneRect.anchorMin = new Vector2(0f, 0f);
+            zoneRect.anchorMax = new Vector2(0.45f, 0.62f);
+            zoneRect.pivot = new Vector2(0f, 0f);
+            zoneRect.offsetMin = Vector2.zero;
+            zoneRect.offsetMax = Vector2.zero;
+
+            var baseImg = MakeImage(zone.transform, "JoystickBase", new Color(1f, 1f, 1f, 0.14f));
+            baseImg.raycastTarget = false;
             Place(baseImg.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(48f, 48f), new Vector2(220f, 220f));
+                new Vector2(190f, 190f), new Vector2(240f, 240f));
+            baseImg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
 
-            var knobImg = MakeImage(baseImg.transform, "Knob", new Color(1f, 1f, 1f, 0.55f));
-            knobImg.rectTransform.sizeDelta = new Vector2(88f, 88f);
+            var knobImg = MakeImage(baseImg.transform, "Knob", new Color(1f, 1f, 1f, 0.5f));
             knobImg.raycastTarget = false;
+            knobImg.rectTransform.sizeDelta = new Vector2(96f, 96f);
 
-            var joy = baseImg.gameObject.AddComponent<VirtualJoystick>();
-            joy.knob = knobImg.rectTransform;
-            joy.radius = 74f;
+            var joy = zone.gameObject.AddComponent<VirtualJoystick>();
+            joy.baseRect = baseImg.rectTransform;
+            joy.knobRect = knobImg.rectTransform;
+            joy.radius = 110f;
             Joystick = joy;
         }
 
-        private void BuildWeaponBar(Transform parent)
+        /// <summary>
+        /// The MOBA fan cluster (bottom-right): one large attack button
+        /// with the dash, weapon-skill and weapon-switch buttons arcing
+        /// up-left of it, all thumb-sized and semi-transparent with press
+        /// feedback. Skill/dash carry a radial cooldown sweep + seconds.
+        /// The weapon name/status card floats above the fan.
+        /// </summary>
+        private void BuildActionCluster(Transform parent)
         {
-            var card = MakeImage(parent, "WeaponBar", CardColor);
+            var card = MakeImage(parent, "WeaponCard", CardColor);
             Place(card.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-28f, 36f), new Vector2(420f, 128f));
+                new Vector2(-28f, 348f), new Vector2(300f, 84f));
 
-            weaponNameText = MakeText(card.transform, "WeaponName", "武器", 34, TextAnchor.MiddleLeft);
+            weaponNameText = MakeText(card.transform, "WeaponName", "武器", 30, TextAnchor.MiddleLeft);
             Place(weaponNameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(22f, -16f), new Vector2(230f, 48f));
+                new Vector2(18f, -10f), new Vector2(264f, 40f));
 
-            weaponStatusText = MakeText(card.transform, "WeaponStatus", "", 24, TextAnchor.MiddleLeft);
+            weaponStatusText = MakeText(card.transform, "WeaponStatus", "", 22, TextAnchor.MiddleLeft);
             weaponStatusText.color = GreyText;
             Place(weaponStatusText.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(22f, 18f), new Vector2(230f, 40f));
+                new Vector2(18f, 10f), new Vector2(264f, 34f));
 
-            nextWeaponButton = MakeButton(card.transform, "NextWeaponButton", "换武器",
-                new Vector2(142f, 84f), OwnedColor, 28);
-            Place(nextWeaponButton.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-18f, 0f), new Vector2(142f, 84f));
+            var attack = MakeFanButton(parent, "AttackButton", "攻击", 168f,
+                new Vector2(-40f, 40f), new Color(0.85f, 0.3f, 0.3f, 0.78f), 42,
+                out _, out _);
+            attack.onDown.AddListener(OnAttackButtonDown);
+            attack.onUp.AddListener(OnAttackButtonUp);
+
+            var dash = MakeFanButton(parent, "DashButton", "疾风", 104f,
+                new Vector2(-238f, 44f), new Color(0.25f, 0.55f, 0.85f, 0.72f), 26,
+                out _dashCooldownImage, out _dashCooldownText);
+            dash.onDown.AddListener(OnDashButtonDown);
+
+            var skill = MakeFanButton(parent, "SkillButton", "技能", 118f,
+                new Vector2(-196f, 168f), new Color(0.55f, 0.4f, 0.85f, 0.72f), 25,
+                out _skillCooldownImage, out _skillCooldownText);
+            skill.onDown.AddListener(OnSkillButtonDown);
+            _skillNameText = skill.GetComponentInChildren<Text>();
+
+            nextWeaponButton = MakeButton(parent, "NextWeaponButton", "换武器",
+                new Vector2(88f, 88f), new Color(0.16f, 0.35f, 0.22f, 0.72f), 22);
+            Place(nextWeaponButton.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-84f, 252f), new Vector2(88f, 88f));
+        }
+
+        /// <summary>Builds one round fan button with a radial cooldown
+        /// sweep overlay and a seconds label (both raycast-transparent).</summary>
+        private PressButton MakeFanButton(Transform parent, string name, string label,
+            float size, Vector2 position, Color color, int fontSize,
+            out Image cooldownImage, out Text cooldownText)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var image = go.AddComponent<Image>();
+            image.color = color;
+            var rect = image.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(size, size);
+
+            var press = go.AddComponent<PressButton>();
+            press.feedbackTarget = rect;
+
+            var labelText = MakeText(go.transform, "Label", label, fontSize,
+                TextAnchor.MiddleCenter);
+            Stretch(labelText.rectTransform);
+
+            var cdGo = new GameObject("CooldownSweep");
+            cdGo.transform.SetParent(go.transform, false);
+            cooldownImage = cdGo.AddComponent<Image>();
+            cooldownImage.color = new Color(0f, 0f, 0f, 0.55f);
+            cooldownImage.type = Image.Type.Filled;
+            cooldownImage.fillMethod = Image.FillMethod.Radial360;
+            cooldownImage.fillOrigin = (int)Image.Origin360.Top;
+            cooldownImage.fillClockwise = false;
+            cooldownImage.fillAmount = 0f;
+            cooldownImage.raycastTarget = false;
+            Stretch(cooldownImage.rectTransform);
+
+            cooldownText = MakeText(go.transform, "CooldownText", "", 34,
+                TextAnchor.MiddleCenter);
+            cooldownText.color = SelectedColor;
+            Stretch(cooldownText.rectTransform);
+            return press;
         }
 
         private void BuildNoticeBar(Transform parent)
@@ -559,6 +716,51 @@ namespace JpGame.UI
             rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
+        }
+    }
+
+    /// <summary>
+    /// Press-and-hold button for the fan cluster: exposes pointer
+    /// down/up as UnityEvents (Button only reports clicks, which is too
+    /// late for a bow draw) and shrinks its target slightly while
+    /// pressed as tactile feedback.
+    /// </summary>
+    public class PressButton : MonoBehaviour, IPointerDownHandler,
+        IPointerUpHandler, IPointerExitHandler
+    {
+        public RectTransform feedbackTarget;
+        public UnityEvent onDown = new UnityEvent();
+        public UnityEvent onUp = new UnityEvent();
+
+        private bool _pressed;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _pressed = true;
+            SetScale(0.92f);
+            onDown.Invoke();
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (!_pressed) return;
+            _pressed = false;
+            SetScale(1f);
+            onUp.Invoke();
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            if (!_pressed) return;
+            _pressed = false;
+            SetScale(1f);
+            onUp.Invoke();
+        }
+
+        private void SetScale(float scale)
+        {
+            if (feedbackTarget != null)
+                feedbackTarget.localScale = new Vector3(scale, scale, 1f);
         }
     }
 }

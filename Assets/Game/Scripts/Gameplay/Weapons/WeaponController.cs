@@ -127,6 +127,10 @@ namespace JpGame.Weapons
             OnAttackStarted?.Invoke();
             Current?.AttackDown(aimPoint);
         }
+
+        /// <summary>Lets SkillController trigger the attack animation for
+        /// a skill cast without going through a normal weapon attack.</summary>
+        public void NotifySkillAttack() => OnAttackStarted?.Invoke();
         public void AttackUp(Vector3 aimPoint) => Current?.AttackUp(aimPoint);
         public void Reload() => Current?.Reload();
 

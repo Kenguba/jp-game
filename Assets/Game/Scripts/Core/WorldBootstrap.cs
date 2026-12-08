@@ -6,6 +6,7 @@ using JpGame.UI;
 using JpGame.Weapons;
 using JpGame.World;
 using JpGame.Monsters;
+using JpGame.Npcs;
 
 namespace JpGame.Core
 {
@@ -28,6 +29,8 @@ namespace JpGame.Core
             Stage("ground+path", builder.BuildGround);
             Stage("zones+boss", builder.BuildZones);
             Stage("environment", builder.BuildEnvironment);
+            Stage("city", builder.BuildCity);
+            Stage("city-npcs", () => CityNpc.Populate(worldGo.transform, CityBuilder.SidewalkLoop));
             Stage("sunlight", BuildSunlight);
 
             // Player: a bare root carries the controller components;
@@ -48,6 +51,7 @@ namespace JpGame.Core
             var weaponController = playerGo.AddComponent<WeaponController>();
             weaponController.inventory = inventory;
             attack.weaponController = weaponController;
+            var skills = playerGo.AddComponent<SkillController>();
             playerGo.AddComponent<PlayerVisual>().Init(weaponController);
 
             // Home-page choice: if the player picked a starting weapon in
@@ -78,9 +82,12 @@ namespace JpGame.Core
 
             EnsureEventSystem();
 
-            // HUD (code-built Canvas; weapon bar & joystick bind here)
+            // HUD (code-built Canvas; fan cluster, joystick & map bind here)
             var ui = systemsGo.AddComponent<UIManager>();
             ui.BindWeapons(weaponController);
+            ui.BindAttack(attack);
+            ui.BindSkills(skills);
+            ui.BindMap(playerGo.transform);
             if (ui.Joystick != null) playerController.joystick = ui.Joystick;
 
             Debug.Log("[WorldBootstrap] jp-game world built: island, 3 zones, boss area, weapons ready.");

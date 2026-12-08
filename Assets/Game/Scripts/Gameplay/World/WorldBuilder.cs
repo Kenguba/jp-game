@@ -66,6 +66,15 @@ namespace JpGame.World
             EnvironmentBuilder.Build(_root);
         }
 
+        /// <summary>Stage 4: the modern city district on the island's
+        /// south slab (00006R) — its own ground, buildings and props,
+        /// laid out by CityBuilder.</summary>
+        public void BuildCity()
+        {
+            if (_root == null) _root = transform;
+            CityBuilder.Build(_root);
+        }
+
         private void MakeGround(Transform parent)
         {
             var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
