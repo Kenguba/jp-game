@@ -313,8 +313,8 @@ namespace JpGame.UI
             repairBtn.onClick.AddListener(() => ShowToast("本地资源校验正常"));
 
             // Bottom-center dual action bars (matching ref-wr-login.png)
-            var guestHint = MakeText(page.transform, "GuestHint", "游客模式 · 无需注册", 22, TextAnchor.MiddleCenter);
-            guestHint.color = TextMuted;
+            var guestHint = MakeText(page.transform, "GuestHint", "游客模式 · 无需注册", 24, TextAnchor.MiddleCenter);
+            guestHint.color = new Color(0.92f, 0.93f, 0.96f, 1f);
             Place(guestHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 258f), new Vector2(560f, 32f));
 
@@ -530,7 +530,7 @@ namespace JpGame.UI
             Place(rewardSub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(20f, -12f), new Vector2(290f, 26f));
 
-            var rewardMain = MakeText(rewardCard.transform, "Main", "あ行通关 · 解锁新区域", 24, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var rewardMain = MakeText(rewardCard.transform, "Main", "抵达商业街 · 解锁新区域", 24, TextAnchor.MiddleLeft, FontStyle.Bold);
             rewardMain.color = TextPrimary;
             Place(rewardMain.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(20f, 14f), new Vector2(300f, 34f));
