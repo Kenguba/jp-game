@@ -22,19 +22,19 @@ namespace JpGame.UI
         private const string HomeArtPath = "UI/art-home-day-v4";
         private const string HomeArtFallbackPath = "UI/art-home-day";
 
-        // Camera slow-push & parallax specs (matched 1:1 to approved v4 preview)
-        private const float LoginBaseScale = 1.05f;
-        private const float LoginPushAmplitude = 0.03f;
+        // Camera slow-push & parallax specs (21:9 full-body framing safe across 16:9..21:9)
+        private const float LoginBaseScale = 1.02f;
+        private const float LoginPushAmplitude = 0.015f;
         private const float LoginPushSpeed = 0.32f;
-        private const float LoginDriftX = 14f;
-        private const float LoginDriftY = 5f;
+        private const float LoginDriftX = 12f;
+        private const float LoginDriftY = 3f;
 
-        private const float HomeBaseScale = 1.05f;
-        private const float HomePushAmplitude = 0.02f;
+        private const float HomeBaseScale = 1.02f;
+        private const float HomePushAmplitude = 0.015f;
         private const float HomePushSpeed = 0.28f;
-        private const float HomeDriftX = 12f;
-        private const float HomeDriftY = 4f;
-        private const float HomeBaseOffsetY = 8f;
+        private const float HomeDriftX = 10f;
+        private const float HomeDriftY = 3f;
+        private const float HomeBaseOffsetY = 0f;
         private const float ForegroundParallaxMultiplier = 1.45f;
 
         // Fixed effect pool counts (zero per-frame allocations)

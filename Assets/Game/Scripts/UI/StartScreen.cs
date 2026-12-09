@@ -103,6 +103,21 @@ namespace JpGame.UI
         private static readonly Color TextDark = new Color(16f / 255f, 20f / 255f, 26f / 255f, 1f);
         private static readonly Color HairlineSoft = new Color(1f, 1f, 1f, 0.14f);
 
+        // Universal spacing tokens (README) & Login CTA single-point specs
+        private const float Space8 = 8f;
+        private const float Space12 = 12f;
+        private const float Space16 = 16f;
+        private const float Space24 = 24f;
+        private const float Space32 = 32f;
+
+        private const float LoginBtnWidth = 740f;
+        private const float LoginBtnHeight = 124f;
+        private const int LoginBtnChamfer = 26;
+        private const int LoginBtnFontSize = 34;
+        private const float LoginBtnEnterCenterY = 176f;
+        private const float LoginBtnQuickCenterY = LoginBtnEnterCenterY + LoginBtnHeight + Space16;
+        private const float LoginHintCenterY = LoginBtnQuickCenterY + LoginBtnHeight * 0.5f + Space24 + Space12;
+
         private const float BottomBarHeight = 108f;
         private const float ToastDuration = 1.9f;
         private const float ToastFadeDuration = 0.35f;
@@ -417,29 +432,32 @@ namespace JpGame.UI
             var hintFeather = MakeSpriteImage(root.transform, "GuestHintFeather", _glowSprite,
                 new Color(0.01f, 0.02f, 0.05f, 0.44f));
             hintFeather.raycastTarget = false;
-            PlaceCenterFromBottomCenter(hintFeather.rectTransform, 0f, 354f, 420f, 52f);
+            PlaceCenterFromBottomCenter(hintFeather.rectTransform, 0f, LoginHintCenterY, 440f, 52f);
 
-            var hint = MakeText(root.transform, "GuestHint", "游客模式 · 无需注册", 22, TextAnchor.MiddleCenter);
+            var hint = MakeText(root.transform, "GuestHint", "游客模式 · 无需注册", 24, TextAnchor.MiddleCenter);
             hint.color = new Color(220f / 255f, 230f / 255f, 240f / 255f, 0.96f);
-            PlaceCenterFromBottomCenter(hint.rectTransform, 0f, 354f, 480f, 36f);
+            PlaceCenterFromBottomCenter(hint.rectTransform, 0f, LoginHintCenterY, 480f, 36f);
             AddTextShadow(hint.gameObject, 2f, -2f, 0.94f);
 
             // Button 1: 快速开始 (Dark tech gradient + electric cyan/gold micro-detail + breathing sheen)
             var quickSheen = MakeSpriteImage(root.transform, "QuickStartSheen", _glowSprite,
                 new Color(CyanGlow.r, CyanGlow.g, CyanGlow.b, 0.16f));
             quickSheen.raycastTarget = false;
-            PlaceCenterFromBottomCenter(quickSheen.rectTransform, 0f, 293f, 740f, 134f);
+            PlaceCenterFromBottomCenter(quickSheen.rectTransform, 0f, LoginBtnQuickCenterY,
+                LoginBtnWidth + Space32 * 2f, LoginBtnHeight + Space32);
             _quickBtnSheenImg = quickSheen;
 
             var quickBtn = MakeSciFiButton(root.transform, "QuickStartButton", "快速开始",
                 _scifiBtnPrimarySprite, GoldBright);
-            PlaceCenterFromBottomCenter((RectTransform)quickBtn.transform, 0f, 293f, 684f, 106f);
+            PlaceCenterFromBottomCenter((RectTransform)quickBtn.transform, 0f, LoginBtnQuickCenterY,
+                LoginBtnWidth, LoginBtnHeight);
             quickBtn.onClick.AddListener(ShowHome);
 
             // Button 2: 进入城市 (Semi-transparent smoked glass letting wet road/boots show through)
             var enterBtn = MakeSciFiButton(root.transform, "EnterCityButton", "进入城市",
                 _scifiBtnGlassSprite, TextIce);
-            PlaceCenterFromBottomCenter((RectTransform)enterBtn.transform, 0f, 195f, 684f, 106f);
+            PlaceCenterFromBottomCenter((RectTransform)enterBtn.transform, 0f, LoginBtnEnterCenterY,
+                LoginBtnWidth, LoginBtnHeight);
             enterBtn.onClick.AddListener(ShowHome);
 
             // Bottom copyright single line
@@ -518,10 +536,10 @@ namespace JpGame.UI
             if (homeTex != null)
             {
                 var aspect = (float)homeTex.width / Mathf.Max(1, homeTex.height);
-                var uvH = 0.24f;
+                var uvH = 0.22f;
                 var uvW = Mathf.Clamp(uvH / Mathf.Max(0.01f, aspect), 0.01f, 1f);
-                var uvX = Mathf.Clamp(0.495f - uvW * 0.5f, 0f, 1f - uvW);
-                var uvY = Mathf.Clamp((1f - 0.145f) - uvH * 0.5f, 0f, 1f - uvH);
+                var uvX = Mathf.Clamp(0.500f - uvW * 0.5f, 0f, 1f - uvW);
+                var uvY = Mathf.Clamp((1f - 0.165f) - uvH * 0.5f, 0f, 1f - uvH);
                 faceRaw.texture = homeTex;
                 faceRaw.color = Color.white;
                 faceRaw.uvRect = new Rect(uvX, uvY, uvW, uvH);
@@ -736,10 +754,10 @@ namespace JpGame.UI
             if (homeTex != null)
             {
                 var aspect = (float)homeTex.width / Mathf.Max(1, homeTex.height);
-                const float uvW = 0.25f;
+                const float uvW = 0.20f;
                 var uvH = Mathf.Clamp(uvW * aspect * (114f / 216f), 0.01f, 1f);
-                var tx0 = Mathf.Clamp(0.495f - uvW * 0.60f, 0f, 1f - uvW);
-                var ty0 = Mathf.Clamp((1f - 0.175f) - uvH * 0.5f, 0f, 1f - uvH);
+                var tx0 = Mathf.Clamp(0.500f - uvW * 0.58f, 0f, 1f - uvW);
+                var ty0 = Mathf.Clamp((1f - 0.195f) - uvH * 0.5f, 0f, 1f - uvH);
                 thumbRaw.texture = homeTex;
                 thumbRaw.color = Color.white;
                 thumbRaw.uvRect = new Rect(tx0, ty0, uvW, uvH);
@@ -1254,7 +1272,7 @@ namespace JpGame.UI
             _wordmarkSprite = ToSprite(CreateWordmarkTexture(460, 204));
 
             _scifiBtnPrimarySprite = ToSprite(CreateSciFiChamferButtonTexture(
-                684, 106, 22,
+                (int)LoginBtnWidth, (int)LoginBtnHeight, LoginBtnChamfer,
                 new Color(10f / 255f, 22f / 255f, 36f / 255f, 1f),
                 new Color(18f / 255f, 44f / 255f, 64f / 255f, 1f),
                 222f / 255f,
@@ -1262,7 +1280,7 @@ namespace JpGame.UI
                 245f / 255f, 1.0f, true));
 
             _scifiBtnGlassSprite = ToSprite(CreateSciFiChamferButtonTexture(
-                684, 106, 22,
+                (int)LoginBtnWidth, (int)LoginBtnHeight, LoginBtnChamfer,
                 new Color(10f / 255f, 24f / 255f, 38f / 255f, 1f),
                 new Color(14f / 255f, 30f / 255f, 46f / 255f, 1f),
                 97f / 255f,
@@ -2508,7 +2526,7 @@ namespace JpGame.UI
             img.sprite = bgSprite;
             img.color = Color.white;
 
-            var label = MakeText(go.transform, "Label", text, 27, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var label = MakeText(go.transform, "Label", text, LoginBtnFontSize, TextAnchor.MiddleCenter, FontStyle.Bold);
             label.color = textColor;
             Stretch(label.rectTransform);
             AddTextShadow(label.gameObject, 1f, -2f, 0.90f);
