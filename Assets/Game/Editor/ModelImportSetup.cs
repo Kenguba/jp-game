@@ -1,6 +1,6 @@
 using UnityEditor;
 
-namespace JpGame.Editor
+namespace FDSGAME.Editor
 {
     /// <summary>
     /// Import rules for the CC0 model packs under Resources/Models.

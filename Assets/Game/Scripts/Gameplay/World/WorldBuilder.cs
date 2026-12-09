@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Core;
+using FDSGAME.Core;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Procedurally builds the V1 island at runtime so the whole world exists

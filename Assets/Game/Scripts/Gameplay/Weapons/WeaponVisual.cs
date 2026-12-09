@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// The visible in-hand model of one weapon instance. Until 00007R

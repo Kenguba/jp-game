@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// One pooled projectile (arrow / bullet). Flies straight, damages the

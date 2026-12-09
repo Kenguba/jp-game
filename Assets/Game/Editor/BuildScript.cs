@@ -5,11 +5,11 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-namespace JpGame.Editor
+namespace FDSGAME.Editor
 {
     /// <summary>
     /// Headless Android build entry point, invoked by CI with
-    /// -executeMethod JpGame.Editor.BuildScript.BuildAndroid.
+    /// -executeMethod FDSGAME.Editor.BuildScript.BuildAndroid.
     /// Builds the enabled EditorBuildSettings scenes to
     /// build/Android/jp-game.apk (APK, not AAB) with Unity's default
     /// debug signing. Release signing is wired separately, not here.

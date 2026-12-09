@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.World;
+using FDSGAME.World;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     public enum QuestMode { Explore, Boss }
 

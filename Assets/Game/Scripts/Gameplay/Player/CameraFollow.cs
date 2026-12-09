@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.World;
+using FDSGAME.World;
 
-namespace JpGame.Player
+namespace FDSGAME.Player
 {
     /// <summary>
     /// Smooth third-person follow camera for world exploration: automatically

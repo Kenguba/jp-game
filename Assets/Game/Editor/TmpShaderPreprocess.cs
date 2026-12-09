@@ -3,7 +3,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-namespace JpGame.Editor
+namespace FDSGAME.Editor
 {
     /// <summary>
     /// Ensures TextMeshPro's Mobile Distance Field shader is kept in

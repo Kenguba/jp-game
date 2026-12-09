@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// Firearm archetype （火枪）: fast projectile shots from a magazine;

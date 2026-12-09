@@ -1,6 +1,6 @@
 using System;
 
-namespace JpGame.Data
+namespace FDSGAME.Data
 {
     public enum WeaponCategory { Melee, Ranged }
 

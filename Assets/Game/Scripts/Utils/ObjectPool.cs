@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JpGame.Utils
+namespace FDSGAME.Utils
 {
     /// <summary>
     /// Minimal generic component pool (the popular convention: never

@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.Npcs
+namespace FDSGAME.Npcs
 {
     /// <summary>
     /// A city NPC: one of the Sh4rkDev Everyday NPC sample bodies

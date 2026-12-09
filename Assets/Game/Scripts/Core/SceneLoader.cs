@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>
     /// Async scene loading on Unity's built-in SceneManager (no Addressables

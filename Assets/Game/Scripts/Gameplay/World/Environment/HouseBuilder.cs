@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Village houses: Kenney Suburban models (CC0) placed where the

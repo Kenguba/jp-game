@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>
     /// Pronunciation hook. V1 ships a placeholder implementation; swapping in

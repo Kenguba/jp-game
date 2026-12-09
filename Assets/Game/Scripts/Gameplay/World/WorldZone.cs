@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// One explorable zone of the island, bound to a gojuon row.

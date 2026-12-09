@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>One kana: glyph, romaji reading, and its gojuon row index.</summary>
     public readonly struct KanaEntry

@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// Real-time procedural animated backdrop for the v4 Login and Home front-end

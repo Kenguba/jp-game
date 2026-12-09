@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Data;
+using FDSGAME.Data;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// Base class for the three weapon archetypes. A weapon instance is a

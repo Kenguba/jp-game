@@ -4,13 +4,13 @@ using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using JpGame.Core;
-using JpGame.Data;
-using JpGame.Player;
-using JpGame.Weapons;
-using JpGame.World;
+using FDSGAME.Core;
+using FDSGAME.Data;
+using FDSGAME.Player;
+using FDSGAME.Weapons;
+using FDSGAME.World;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// In-game HUD + result panels wired to GameManager and WeaponController:

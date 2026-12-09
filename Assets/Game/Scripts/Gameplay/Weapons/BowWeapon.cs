@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// Bow archetype （弓）: press to draw, release to loose. Charge scales

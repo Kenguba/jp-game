@@ -1,9 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
-using JpGame.Npcs;
-using JpGame.World;
+using FDSGAME.Npcs;
+using FDSGAME.World;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// Island map (00006R): a compact minimap in the HUD's top-right

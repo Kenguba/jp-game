@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Trees: Kenney Nature Kit models (CC0, flat-coloured materials).

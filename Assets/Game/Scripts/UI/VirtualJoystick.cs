@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// MOBA-style joystick with two modes (player setting, default

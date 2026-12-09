@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// The modern Japanese city district (00006R, buildings replaced in

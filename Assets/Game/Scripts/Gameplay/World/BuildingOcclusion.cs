@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// City building registry shared by the camera systems (00009R):

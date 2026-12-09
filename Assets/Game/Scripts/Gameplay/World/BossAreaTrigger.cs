@@ -1,9 +1,9 @@
 using UnityEngine;
-using JpGame.Core;
-using JpGame.Monsters;
-using JpGame.UI;
+using FDSGAME.Core;
+using FDSGAME.Monsters;
+using FDSGAME.UI;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Walking into the boss area switches the quest to Boss mode (mistake

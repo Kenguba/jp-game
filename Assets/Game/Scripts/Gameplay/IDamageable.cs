@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.Gameplay
+namespace FDSGAME.Gameplay
 {
     /// <summary>
     /// Everything a weapon can hurt implements this. Weapons never touch

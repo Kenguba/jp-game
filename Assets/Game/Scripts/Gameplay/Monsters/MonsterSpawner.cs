@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.Core;
-using JpGame.World;
+using FDSGAME.Core;
+using FDSGAME.World;
 
-namespace JpGame.Monsters
+namespace FDSGAME.Monsters
 {
     /// <summary>
     /// Keeps each unlocked zone populated: one monster per kana of the zone's

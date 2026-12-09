@@ -1,10 +1,10 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using JpGame.Monsters;
-using JpGame.UI;
-using JpGame.Weapons;
+using FDSGAME.Monsters;
+using FDSGAME.UI;
+using FDSGAME.Weapons;
 
-namespace JpGame.Player
+namespace FDSGAME.Player
 {
     /// <summary>
     /// Attack input router. A press raycasts into the world to find the aim

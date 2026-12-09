@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.Monsters
+namespace FDSGAME.Monsters
 {
     /// <summary>Which rigged body a monster wears (picked by zone in
     /// MonsterSpawner): KayKit skeletons in the kana zones, Quaternius

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JpGame.Gameplay
+namespace FDSGAME.Gameplay
 {
     /// <summary>
     /// Runtime access to the imported CC0 model packs (Resources/Models).

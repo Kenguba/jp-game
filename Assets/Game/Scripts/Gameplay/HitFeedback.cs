@@ -1,9 +1,9 @@
 using UnityEngine;
-using JpGame.Data;
-using JpGame.Monsters;
-using JpGame.Weapons;
+using FDSGAME.Data;
+using FDSGAME.Monsters;
+using FDSGAME.Weapons;
 
-namespace JpGame.Gameplay
+namespace FDSGAME.Gameplay
 {
     /// <summary>
     /// Hit feel (00008R), hung on the ONE damage event every weapon

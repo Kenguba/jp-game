@@ -1,10 +1,10 @@
 using System.Collections;
 using UnityEngine;
-using JpGame.Core;
-using JpGame.Gameplay;
-using JpGame.World;
+using FDSGAME.Core;
+using FDSGAME.Gameplay;
+using FDSGAME.World;
 
-namespace JpGame.Monsters
+namespace FDSGAME.Monsters
 {
     /// <summary>How a landed hit ended for the monster (hit-feel hook).</summary>
     public enum HitOutcome

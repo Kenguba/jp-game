@@ -1,10 +1,10 @@
 using System;
 using UnityEngine;
-using JpGame.Data;
-using JpGame.Gameplay;
-using JpGame.Weapons;
+using FDSGAME.Data;
+using FDSGAME.Gameplay;
+using FDSGAME.Weapons;
 
-namespace JpGame.Player
+namespace FDSGAME.Player
 {
     /// <summary>
     /// Player skills (00006R): one universal dash plus one special per
@@ -293,7 +293,7 @@ namespace JpGame.Player
                 var comp = target as Component;
                 if (comp == null || comp.transform == transform) continue;
                 target.TakeDamage(definition.damage * spec.DamageScale, gameObject);
-                if (target is JpGame.Monsters.Monster monster)
+                if (target is FDSGAME.Monsters.Monster monster)
                     monster.KnockbackFrom(gameObject, 1.7f);
             }
         }

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.Data;
+using FDSGAME.Data;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// The player's weapon brain: owns the equipped WeaponBase instance,

@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Gameplay;
+using FDSGAME.Gameplay;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Village props: rocks, fences, stone lamps, dirt paths and the torii

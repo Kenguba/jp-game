@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using JpGame.Data;
+using FDSGAME.Data;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// What the player owns. New weapons are granted here (quest rewards,

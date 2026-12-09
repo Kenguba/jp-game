@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Utils;
+using FDSGAME.Utils;
 
-namespace JpGame.Weapons
+namespace FDSGAME.Weapons
 {
     /// <summary>
     /// Singleton pool for all projectiles (arrows and bullets share it).

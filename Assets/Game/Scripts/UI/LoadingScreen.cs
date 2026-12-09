@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// Loading screen shown by the Boot scene while catalogs preload, the

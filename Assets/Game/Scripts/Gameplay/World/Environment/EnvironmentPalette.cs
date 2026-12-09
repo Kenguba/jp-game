@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// The island's shared material palette. Every environment object uses

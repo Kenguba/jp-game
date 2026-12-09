@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace JpGame.Data
+namespace FDSGAME.Data
 {
     /// <summary>
     /// The full weapon table: the traditional 十八般武器 (18) plus two modern

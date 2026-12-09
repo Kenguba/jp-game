@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using JpGame.Core;
+using FDSGAME.Core;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// A gate between island zones. The gate for row N starts locked and opens

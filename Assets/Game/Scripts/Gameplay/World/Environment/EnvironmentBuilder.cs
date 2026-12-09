@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.Core;
+using FDSGAME.Core;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Builds the island's Japanese village environment (called by

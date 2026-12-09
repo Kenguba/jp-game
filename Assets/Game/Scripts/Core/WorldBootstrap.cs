@@ -1,15 +1,15 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using JpGame.Gameplay;
-using JpGame.Player;
-using JpGame.UI;
-using JpGame.Weapons;
-using JpGame.World;
-using JpGame.Monsters;
-using JpGame.Npcs;
+using FDSGAME.Gameplay;
+using FDSGAME.Player;
+using FDSGAME.UI;
+using FDSGAME.Weapons;
+using FDSGAME.World;
+using FDSGAME.Monsters;
+using FDSGAME.Npcs;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>
     /// World scene entry point (loaded by Bootstrap's loading flow): builds

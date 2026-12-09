@@ -1,11 +1,11 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using JpGame.Data;
-using JpGame.UI;
-using JpGame.Weapons;
+using FDSGAME.Data;
+using FDSGAME.UI;
+using FDSGAME.Weapons;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>
     /// Boot scene entry point — the front-end flow:

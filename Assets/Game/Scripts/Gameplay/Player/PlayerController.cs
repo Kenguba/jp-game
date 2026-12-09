@@ -1,7 +1,7 @@
 using UnityEngine;
-using JpGame.UI;
+using FDSGAME.UI;
 
-namespace JpGame.Player
+namespace FDSGAME.Player
 {
     /// <summary>
     /// Free-roam movement for the open world: mobile virtual joystick drives a

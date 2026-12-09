@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
 
-namespace JpGame.Gameplay
+namespace FDSGAME.Gameplay
 {
     /// <summary>
     /// Drives one rigged model with skeletal clips through a

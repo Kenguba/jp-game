@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.Monsters
+namespace FDSGAME.Monsters
 {
     /// <summary>
     /// World-space health bar floating above a monster's head (every

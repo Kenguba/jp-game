@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using JpGame.Data;
+using FDSGAME.Data;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// Hand-off between the Boot scene's front-end screens and the World

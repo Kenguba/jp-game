@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
 
-namespace JpGame.World
+namespace FDSGAME.World
 {
     /// <summary>
     /// Wooden signboards whose text doubles as learning content: zone signs

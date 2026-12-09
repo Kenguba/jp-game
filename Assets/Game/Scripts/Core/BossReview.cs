@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JpGame.Core
+namespace FDSGAME.Core
 {
     /// <summary>
     /// Spaced-repetition mistake queue. Every kana the player hits wrongly is

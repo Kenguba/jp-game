@@ -1,8 +1,8 @@
 using UnityEngine;
-using JpGame.Gameplay;
-using JpGame.Weapons;
+using FDSGAME.Gameplay;
+using FDSGAME.Weapons;
 
-namespace JpGame.Player
+namespace FDSGAME.Player
 {
     /// <summary>
     /// The player's body: a KayKit Knight (Humanoid skeletal model)
