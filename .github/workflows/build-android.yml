@@ -289,7 +289,7 @@ jobs:
           "$UNITY_BIN" -batchmode -nographics -quit \
             -projectPath "$GITHUB_WORKSPACE" \
             -buildTarget Android \
-            -executeMethod JpGame.Editor.BuildScript.BuildAndroid \
+            -executeMethod FDSGAME.Editor.BuildScript.BuildAndroid \
             -logFile "$RUNNER_TEMP/build.log" || BUILD_RC=$?
           cp "$RUNNER_TEMP/build.log" "$GITHUB_WORKSPACE/ci-logs/build.log" || true
           if [ ! -s build/Android/jp-game.apk ]; then
