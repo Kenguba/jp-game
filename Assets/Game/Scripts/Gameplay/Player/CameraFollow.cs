@@ -67,8 +67,16 @@ namespace JpGame.Player
             var focus = target.position + Vector3.up * LookHeight;
             var orbitDir = Quaternion.Euler(_pitch, _yaw, 0f) * Vector3.back;
             _boom = BoomCast(focus, orbitDir);
-            transform.position = focus + orbitDir * _boom;
+            var position = focus + orbitDir * _boom;
+            // Same ground floor as LateUpdate: the snapped first
+            // frame must obey it too, not just the smoothed frames.
+            if (position.y < MinCameraHeight) position.y = MinCameraHeight;
+            transform.position = position;
             transform.LookAt(focus);
+            // Run one occlusion pass at the snapped position so a
+            // building the teleport landed behind starts fading on
+            // the first frame instead of one LateUpdate later.
+            BuildingOcclusion.Tick(transform.position, focus, Time.deltaTime);
         }
 
         public void RotateBy(Vector2 screenDelta)

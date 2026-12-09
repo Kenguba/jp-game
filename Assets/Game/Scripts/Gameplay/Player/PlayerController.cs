@@ -81,7 +81,7 @@ namespace JpGame.Player
         private Vector3 FindClearSpot(Vector3 position)
         {
             if (!OverlapsBody(position)) return position;
-            for (var radius = 1f; radius <= 4.01f; radius += 1f)
+            for (var radius = 1f; radius <= 8.01f; radius += 1f)
             {
                 for (var step = 0; step < 8; step++)
                 {

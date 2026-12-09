@@ -50,6 +50,17 @@ namespace JpGame.World
 
         public static void Clear()
         {
+            // The transparent clones are real Materials created with
+            // new Material(...) in SwapToClones; dropping the entries
+            // without destroying them leaks one material set per
+            // building that ever faded, on every world rebuild.
+            foreach (var entry in Entries)
+            {
+                if (entry.Clones == null) continue;
+                foreach (var perRenderer in entry.Clones)
+                    foreach (var mat in perRenderer)
+                        if (mat != null) Object.Destroy(mat);
+            }
             ByCollider.Clear();
             Entries.Clear();
         }
