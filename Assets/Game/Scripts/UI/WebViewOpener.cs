@@ -13,6 +13,13 @@ namespace JpGame.UI
     /// key, routed by WebViewHost) tears it down and returns to the game.
     /// Pure AndroidJavaObject — no native plugin, no third-party package,
     /// no JS bridge either way. Editor / non-Android fallback: browser.
+    ///
+    /// 00013R: the chrome follows ken's vivo floating-window recording —
+    /// a white card with large rounded corners and a soft shadow, a slim
+    /// light top bar with quiet text buttons — and gestures no longer
+    /// reflow the page every frame: the WebView's size is pinned while
+    /// a resize runs and only adopts the final size when the finger
+    /// lifts, so a resize costs one content layout, on release.
     /// </summary>
     public static class WebViewOpener
     {
@@ -94,10 +101,13 @@ namespace JpGame.UI
                 _screenW = metrics.Get<int>("widthPixels");
                 _screenH = metrics.Get<int>("heightPixels");
                 var density = metrics.Get<float>("density");
-                _topBarPx = (int)(44f * density + 0.5f);
+                _topBarPx = (int)(40f * density + 0.5f);
                 _handlePx = (int)(52f * density + 0.5f);
                 _minW = (int)(260f * density + 0.5f);
                 _minH = (int)(260f * density + 0.5f);
+                var cornerPx = 24f * density;
+                var shadowPx = 14f * density;
+                var padPx = (int)(12f * density + 0.5f);
 
                 // Initial rect: right ~80% of the screen, full height.
                 var winW = (int)(_screenW * 0.8f);
@@ -108,33 +118,40 @@ namespace JpGame.UI
                 _maximized = false;
 
                 _window = new AndroidJavaObject("android.widget.FrameLayout", activity);
-                _window.Call("setBackgroundColor", Argb(255, 13, 16, 22));
+                // Floating card, as in ken's recording: white surface,
+                // large rounded corners, soft elevation shadow. The
+                // GradientDrawable's outline (its rounded shape) is what
+                // clipToOutline and the shadow both follow, so the
+                // WebView child is clipped to the same rounded corners.
+                var cardBg = new AndroidJavaObject("android.graphics.drawable.GradientDrawable");
+                cardBg.Call("setColor", -1); // white
+                cardBg.Call("setCornerRadius", cornerPx);
+                _window.Call("setBackground", cardBg);
+                _window.Call("setElevation", shadowPx);
+                _window.Call("setClipToOutline", true);
 
                 // ---- top bar: title (drag surface) + maximize + close ----
                 var topBar = new AndroidJavaObject("android.widget.LinearLayout", activity);
                 topBar.Call("setOrientation", 0); // HORIZONTAL
-                topBar.Call("setBackgroundColor", Argb(238, 20, 24, 32));
+                // No fill of its own: the white card shows through, so
+                // the bar reads as the card's own header (recording).
                 topBar.Call("setOnTouchListener", new DragListener());
                 _window.Call("addView", topBar,
                     new AndroidJavaObject("android.widget.FrameLayout$LayoutParams", -1, _topBarPx));
 
                 var title = new AndroidJavaObject("android.widget.TextView", activity);
                 title.Call("setText", "词典");
-                title.Call("setTextColor", -1); // white
-                title.Call("setTextSize", 15f);
+                title.Call("setTextColor", Argb(255, 51, 51, 51));
+                title.Call("setTextSize", 14f);
                 title.Call("setGravity", 16); // CENTER_VERTICAL
                 topBar.Call("addView", title,
                     new AndroidJavaObject("android.widget.LinearLayout$LayoutParams", 0, -1, 1f));
 
-                _maxButton = new AndroidJavaObject("android.widget.Button", activity);
-                _maxButton.Call("setText", "全屏");
-                _maxButton.Call("setOnClickListener", new ClickListener(ToggleMaximize));
+                _maxButton = BarButton(activity, "全屏", ToggleMaximize, padPx);
                 topBar.Call("addView", _maxButton,
                     new AndroidJavaObject("android.widget.LinearLayout$LayoutParams", -2, -1));
 
-                var closeButton = new AndroidJavaObject("android.widget.Button", activity);
-                closeButton.Call("setText", "✕");
-                closeButton.Call("setOnClickListener", new ClickListener(Close));
+                var closeButton = BarButton(activity, "✕", Close, padPx);
                 topBar.Call("addView", closeButton,
                     new AndroidJavaObject("android.widget.LinearLayout$LayoutParams", -2, -1));
 
@@ -143,6 +160,9 @@ namespace JpGame.UI
                 var settings = _webView.Call<AndroidJavaObject>("getSettings");
                 settings.Call("setJavaScriptEnabled", true);
                 settings.Call("setDomStorageEnabled", true);
+                // LOAD_DEFAULT: repeat opens reuse the on-disk HTTP
+                // cache instead of cold-loading the page every time.
+                settings.Call("setCacheMode", -1);
                 // Plain client: link taps stay inside this WebView instead of
                 // being handed to the system browser as ACTION_VIEW intents.
                 _webView.Call("setWebViewClient", new AndroidJavaObject("android.webkit.WebViewClient"));
@@ -154,10 +174,11 @@ namespace JpGame.UI
                 // ---- resize handle, bottom-right corner ----
                 var handle = new AndroidJavaObject("android.widget.TextView", activity);
                 handle.Call("setText", "↘");
-                handle.Call("setTextColor", Argb(210, 255, 255, 255));
-                handle.Call("setTextSize", 16f);
+                handle.Call("setTextColor", Argb(150, 90, 90, 90));
+                handle.Call("setTextSize", 15f);
                 handle.Call("setGravity", 17); // CENTER
-                handle.Call("setBackgroundColor", Argb(110, 0, 0, 0));
+                // No box behind the glyph: the recording's window has
+                // no visible handle furniture, just the card itself.
                 handle.Call("setOnTouchListener", new ResizeListener());
                 _window.Call("addView", handle,
                     // FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.END)
@@ -228,6 +249,44 @@ namespace JpGame.UI
             lp.Set("topMargin", top);
             _window.Call("setLayoutParams", lp);
             _curLeft = left; _curTop = top; _curW = w; _curH = h;
+        }
+
+        // While a resize gesture runs, the WebView keeps the pixel size
+        // it had when the finger went down: the window frame follows the
+        // finger (the card's white shows in any gap, the page is clipped
+        // where the frame is smaller), and the page adopts its final
+        // size in a single layout when the finger lifts. Without this,
+        // every MOVE event reflows the whole page — the 00012R lag.
+        private static void PinWebViewSize()
+        {
+            if (_webView == null) return;
+            var lp = _webView.Call<AndroidJavaObject>("getLayoutParams");
+            lp.Set("width", _curW);
+            lp.Set("height", Math.Max(1, _curH - _topBarPx));
+            _webView.Call("setLayoutParams", lp);
+        }
+
+        private static void UnpinWebViewSize()
+        {
+            if (_webView == null) return;
+            var lp = _webView.Call<AndroidJavaObject>("getLayoutParams");
+            lp.Set("width", -1);
+            lp.Set("height", -1);
+            _webView.Call("setLayoutParams", lp);
+        }
+
+        // Slim, quiet top-bar action, in the recording's style: dark
+        // text on the card's white, no button chrome of its own.
+        private static AndroidJavaObject BarButton(AndroidJavaObject activity, string text, Action action, int padPx)
+        {
+            var b = new AndroidJavaObject("android.widget.TextView", activity);
+            b.Call("setText", text);
+            b.Call("setTextColor", Argb(255, 51, 51, 51));
+            b.Call("setTextSize", 13f);
+            b.Call("setGravity", 17); // CENTER
+            b.Call("setPadding", padPx, 0, padPx, 0);
+            b.Call("setOnClickListener", new ClickListener(action));
+            return b;
         }
 
         private static int Argb(int a, int r, int g, int b)
@@ -302,6 +361,7 @@ namespace JpGame.UI
                         _downRawY = ev.Call<float>("getRawY");
                         _downW = _curW;
                         _downH = _curH;
+                        PinWebViewSize();
                         return true;
                     case 2: // ACTION_MOVE
                         var nw = Clamp(_downW + (int)(ev.Call<float>("getRawX") - _downRawX),
@@ -312,6 +372,7 @@ namespace JpGame.UI
                         return true;
                     case 1: // ACTION_UP
                     case 3: // ACTION_CANCEL
+                        UnpinWebViewSize();
                         return true;
                     default:
                         return false;

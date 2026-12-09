@@ -10,18 +10,31 @@ namespace JpGame.Player
     ///
     /// Camera physics (00009R): the boom is sphere-cast against the
     /// registered city building colliders (BuildingOcclusion) — when a
-    /// facade blocks the desired position the boom snaps in, then eases
+    /// facade blocks the desired position the boom shortens, then eases
     /// back out once the way is clear, so the camera never clips inside
     /// a building. The same registry drives the occlusion fade that
     /// keeps the player visible behind buildings.
+    ///
+    /// 00013R: the boom no longer snaps — it travels at a bounded speed
+    /// in both directions, so collision no longer makes the character
+    /// jump in scale; the pitch range is open nearly pole to pole (ken:
+    /// the camera must look up at the sky as well as down); and ground
+    /// collision is part of the orbit math itself — the desired position
+    /// is clamped to the ground floor before smoothing, so no pitch or
+    /// boom state can put the camera underground.
     /// </summary>
     public class CameraFollow : MonoBehaviour
     {
         private const float ReferenceHeight = 1080f;
         private const float YawSensitivity = 0.24f;
         private const float PitchSensitivity = 0.16f;
-        private const float MinPitch = 16f;
-        private const float MaxPitch = 62f;
+        // Pitch is the camera's elevation over the focus: +85 looks
+        // almost straight down, -85 almost straight up at the sky.
+        // Only the last 5 degrees at each pole are kept as an
+        // anti-flip dead zone; yaw is unbounded (00013R, ken: the
+        // camera must be able to look in every direction, full circle).
+        private const float MinPitch = -85f;
+        private const float MaxPitch = 85f;
         private const float LookHeight = 1.35f;
         private const float AutoFollowYawSpeed = 2.0f;
         private const float DragSmoothTime = 0.025f;
@@ -30,6 +43,7 @@ namespace JpGame.Player
         private const float BoomMargin = 0.12f;
         private const float BoomMin = 0.6f;
         private const float BoomRecoverSpeed = 4f;
+        private const float BoomRetractSpeed = 20f;
         private const float MinCameraHeight = 0.55f;
 
         public Transform target;
@@ -121,22 +135,27 @@ namespace JpGame.Player
             var focus = target.position + Vector3.up * LookHeight;
             var orbitDir = Quaternion.Euler(_pitch, _yaw, 0f) * Vector3.back;
 
-            // Boom collision: snap in when a building blocks the desired
-            // position, ease back out when the way clears.
+            // Boom collision: travel toward the cast limit at a bounded
+            // speed in both directions (fast in, slow out). The 00009R
+            // snap-in moved the camera several metres in a single
+            // frame, which read on the phone as the character suddenly
+            // growing or shrinking (00013R).
             var allowed = BoomCast(focus, orbitDir);
-            if (allowed < _boom) _boom = allowed;
-            else _boom = Mathf.MoveTowards(_boom, allowed,
-                                           BoomRecoverSpeed * Time.deltaTime);
+            var boomSpeed = allowed < _boom ? BoomRetractSpeed : BoomRecoverSpeed;
+            _boom = Mathf.MoveTowards(_boom, allowed, boomSpeed * Time.deltaTime);
 
             var desired = focus + orbitDir * _boom;
+            // Ground collision, applied to the desired position before
+            // smoothing: with the pitch range open, looking up puts the
+            // desired camera below the ground plane, and a floor applied
+            // only to the smoothed output fights the damp (its velocity
+            // keeps pushing down through the floor). Clamping the goal
+            // makes the camera settle onto the floor plane instead. The
+            // post-damp clamp below stays as an overshoot safety net.
+            if (desired.y < MinCameraHeight) desired.y = MinCameraHeight;
             var activeSmooth = _dragging ? DragSmoothTime : smoothTime;
             var position = Vector3.SmoothDamp(
                 transform.position, desired, ref _velocity, activeSmooth);
-            // The camera never goes below the ground plane. The orbit
-            // math alone already keeps it above the focus (pitch is
-            // clamped positive), so this floor can only engage when
-            // the target itself is somewhere it should never be —
-            // exactly the states that must not render from underground.
             if (position.y < MinCameraHeight) position.y = MinCameraHeight;
             transform.position = position;
             transform.LookAt(focus);
