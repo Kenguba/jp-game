@@ -6,14 +6,26 @@ namespace FDSGAME.World
 {
     /// <summary>
     /// The modern Japanese city district (00006R, buildings replaced in
-    /// 00009R): a new slab grafted onto the island's south edge. The
-    /// building stock is the Kobo town-buildings pack plus Polyfork
-    /// Little Tokyo shophouses, converted from the GLB originals with
-    /// their palette / vertex colours baked into flat materials (the
-    /// pack FBXs' external palette texture never bound in the build,
-    /// which is why the old facades rendered as plain dark boxes).
-    /// Colour-variant files (_b / _c) and per-placement scale/rotation
-    /// keep repeats from reading as clones. DPC sampler props stay.
+    /// 00009R, reworked in 26.12.10-00001R): a new slab grafted onto
+    /// the island's south edge. The building stock is the Kobo town-
+    /// buildings pack plus Polyfork Little Tokyo shophouses, converted
+    /// from the GLB originals with their palette / vertex colours
+    /// baked into flat materials (the pack FBXs' external palette
+    /// texture never bound in the build, which is why the old facades
+    /// rendered as plain dark boxes). The 00001R rework raises the
+    /// whole district toward native model heights (the 24F tower is
+    /// the landmark again at 42 m, the backdrop row out-tops the
+    /// street row), rotates in the colour variants that had never
+    /// been placed (tenant _c, office _b, kanban base/_c, shop-house
+    /// base, danchi base, wooden base), and adds three new models:
+    /// the danchi water tower over the residential blocks, a two-
+    /// storey shophouse at the shopping row's west end, and Vinish's
+    /// larger public bathhouse (flat-baked the same way) in place of
+    /// the Little Tokyo one. Every placement below was AABB-checked
+    /// against the fitted footprints: no two buildings overlap
+    /// beyond the corner touches the 00009R layout already shipped,
+    /// and every landmark keeps >2 m clearance. DPC sampler props
+    /// stay.
     /// Layout, in the same data-driven spirit as the village:
     /// - one east-west main street with a crossing at its east end
     /// - north row: office / high-rise zone (24F tower as the landmark)
@@ -107,36 +119,39 @@ namespace FDSGAME.World
 
         // Building models: path suffix under Models/Environment/City/.
         // tb_* = Kobo town buildings (GLB-baked), lt_* = Polyfork
-        // Little Tokyo. Colour variants (_b/_c) are separate files.
+        // Little Tokyo, vn_* = Vinish. Colour variants (_b/_c) are
+        // separate files.
         private static readonly Placement[] Buildings =
         {
             // Office / high-rise row (north side, facing the street)
-            new Placement("tb_tower_mansion_24f_01", new Vector3(-38f, 0f, -63f), 180f, 40f),
-            new Placement("tb_mansion_10f_01",      new Vector3(-20f, 0f, -63f), 180f, 26f),
-            new Placement("tb_office_building_8f_01", new Vector3(-4f, 0f, -63f), 180f, 21f),
-            new Placement("tb_tenant_building_7f_01", new Vector3(10f, 0f, -63f), 180f, 18f),
-            new Placement("tb_pencil_building_6f_01_b", new Vector3(22f, 0f, -63f), 180f, 16f),
-            new Placement("tb_mansion_5f_01_b",     new Vector3(36f, 0f, -63f), 180f, 14f),
+            new Placement("tb_tower_mansion_24f_01", new Vector3(-38f, 0f, -63f), 180f, 42f),
+            new Placement("tb_mansion_10f_01",      new Vector3(-19f, 0f, -63.5f), 180f, 27f),
+            new Placement("tb_office_building_8f_01", new Vector3(-1f, 0f, -63f), 180f, 22f),
+            new Placement("tb_tenant_building_7f_01_c", new Vector3(12.5f, 0f, -62.5f), 90f, 22f),
+            new Placement("tb_pencil_building_6f_01_b", new Vector3(25f, 0f, -63f), 180f, 20f),
+            new Placement("tb_office_building_8f_01_b", new Vector3(36.5f, 0f, -63f), 180f, 24f),
             // Backdrop row (skyline depth behind the office row)
-            new Placement("tb_mansion_10f_01_b",    new Vector3(-50f, 0f, -75f), 180f, 28f),
-            new Placement("tb_mansion_10f_01_c",    new Vector3(-24f, 0f, -75f), 180f, 30f),
-            new Placement("tb_office_building_8f_01_c", new Vector3(4f, 0f, -74f), 180f, 24f),
-            new Placement("tb_tenant_building_7f_01_b", new Vector3(28f, 0f, -73f), 180f, 21f),
+            new Placement("tb_mansion_10f_01_b",    new Vector3(-47f, 0f, -74.8f), 180f, 28f),
+            new Placement("tb_mansion_10f_01_c",    new Vector3(24f, 0f, -74.4f), 180f, 28f),
+            new Placement("tb_tenant_building_7f_01_b", new Vector3(47f, 0f, -74.8f), 90f, 26f),
             // Shopping row (south side of the street)
-            new Placement("lt_wide_shophouse",      new Vector3(-38f, 0f, -38f), 0f, 8.5f),
-            new Placement("lt_three_storey_shophouse", new Vector3(-28f, 0f, -38f), 0f, 9.5f),
-            new Placement("tb_shop_house_3f_01_c",  new Vector3(-16f, 0f, -38f), 0f, 9.5f),
-            new Placement("lt_convenience_store",   new Vector3(-6f, 0f, -38f), 0f, 5.5f),
-            new Placement("tb_kanban_shop_2f_01_b", new Vector3(4f, 0f, -38f), 0f, 7.8f),
+            new Placement("lt_two_storey_shophouse", new Vector3(-44.5f, 0f, -38.3f), 0f, 8f),
+            new Placement("lt_wide_shophouse",      new Vector3(-36.5f, 0f, -38.3f), 0f, 8.5f),
+            new Placement("tb_shop_house_3f_01",    new Vector3(-27.5f, 0f, -39.3f), 0f, 10f),
+            new Placement("lt_three_storey_shophouse", new Vector3(-20f, 0f, -38.3f), 0f, 9.5f),
+            new Placement("lt_convenience_store",   new Vector3(-11f, 0f, -38.3f), 0f, 5.5f),
+            new Placement("tb_kanban_shop_2f_01",   new Vector3(0.5f, 0f, -39.3f), 0f, 6.8f),
+            new Placement("tb_kanban_shop_2f_01_c", new Vector3(6.5f, 0f, -39.3f), 0f, 6.8f),
             new Placement("tb_warehouse_workshop_01", new Vector3(16f, 0f, -38f), 0f, 8f),
             new Placement("tb_parking_garage_3f_01", new Vector3(30f, 0f, -39f), 0f, 9f),
             new Placement("lt_amusement_parlour",   new Vector3(42f, 0f, -38f), 0f, 9f),
-            new Placement("lt_bathhouse",           new Vector3(52f, 0f, -39f), 0f, 10f),
+            new Placement("vn_public_bathhouse",    new Vector3(53.5f, 0f, -39.5f), 0f, 9.5f),
             // Residential west end
-            new Placement("tb_danchi_5f_01_b",      new Vector3(-51f, 0f, -58f), 90f, 14f),
+            new Placement("tb_danchi_5f_01",        new Vector3(-51f, 0f, -58f), 90f, 14f),
             new Placement("tb_danchi_4f_01",        new Vector3(-51f, 0f, -44f), 90f, 11.5f),
-            new Placement("tb_wooden_apartment_2f_01_c", new Vector3(-46f, 0f, -71f), 0f, 6.5f),
-            new Placement("tb_house_modern_2f_01_b", new Vector3(-34f, 0f, -72f), 0f, 6f),
+            new Placement("tb_danchi_water_tower_01", new Vector3(-58.5f, 0f, -63f), 0f, 18f),
+            new Placement("tb_wooden_apartment_2f_01", new Vector3(-46f, 0f, -71f), 0f, 6.5f),
+            new Placement("tb_house_modern_2f_01_b", new Vector3(-31f, 0f, -72f), 0f, 6f),
             new Placement("tb_house_tile_2f_01_c",  new Vector3(-24f, 0f, -72f), 0f, 6f),
         };
 
@@ -147,7 +162,7 @@ namespace FDSGAME.World
             new Placement("JB_Crossing_Signal_Left_Lit", new Vector3(53f, 0f, -53f), 0f, 3.2f),
             new Placement("JB_Pivot_Arm_Lowered",       new Vector3(55f, 0f, -53f), 0f, 2.6f),
             new Placement("JB_Vending_Red_On",          new Vector3(-12f, 0f, -43.6f), 180f, 1.9f),
-            new Placement("JB_Capsule_Machine_Row",     new Vector3(8f, 0f, -43.6f), 180f, 1.6f),
+            new Placement("JB_Capsule_Machine_Row",     new Vector3(8f, 0f, -56.4f), 0f, 1.6f),
             new Placement("JB_Red_Postbox",             new Vector3(20f, 0f, -56.4f), 0f, 1.2f),
             new Placement("JB_Transformer_Pole",        new Vector3(-28f, 0f, -56.4f), 0f, 7f),
             new Placement("JB_Transformer_Pole",        new Vector3(0f, 0f, -43.6f), 0f, 7f),
@@ -155,7 +170,7 @@ namespace FDSGAME.World
             new Placement("JB_Ramen_Noren",             new Vector3(-6f, 0f, -41.5f), 0f, 2.6f),
             new Placement("JB_Maple_Late_Autumn",       new Vector3(-28f, 0f, -43.6f), 0f, 5f),
             new Placement("JB_Maple_Late_Autumn",       new Vector3(26f, 0f, -56.4f), 0f, 5f),
-            new Placement("JS_Yard_Tree_Cherry",        new Vector3(44f, 0f, -68f), 0f, 5.5f),
+            new Placement("JS_Yard_Tree_Cherry",        new Vector3(49.5f, 0f, -69.5f), 0f, 5.5f),
         };
 
         public static void Build(Transform parent)
