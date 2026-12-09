@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// In-game WebView entrance (ken's order, 00012R), floating-window form
