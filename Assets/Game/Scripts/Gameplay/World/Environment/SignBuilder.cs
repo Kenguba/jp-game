@@ -106,7 +106,7 @@ namespace FDSGAME.World
                     tmp.text = text;
                     tmp.color = InkColor;
                     tmp.alignment = TextAlignmentOptions.Center;
-                    tmp.enableWordWrapping = false;
+                    tmp.textWrappingMode = TextWrappingModes.NoWrap;
                     tmp.enableAutoSizing = true;
                     tmp.fontSizeMin = isMain ? 1.8f : 1.0f;
                     tmp.fontSizeMax = isMain ? 4.2f : 2.0f;

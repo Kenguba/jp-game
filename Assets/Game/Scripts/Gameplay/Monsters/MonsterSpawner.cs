@@ -35,7 +35,7 @@ namespace FDSGAME.Monsters
 
         private void Start()
         {
-            _zones = FindObjectsOfType<WorldZone>();
+            _zones = FindObjectsByType<WorldZone>(FindObjectsSortMode.InstanceID);
             var island = 0;
             var city = 0;
             var boss = 0;

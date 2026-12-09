@@ -2779,7 +2779,7 @@ namespace FDSGAME.UI
 
         private static void EnsureEventSystem()
         {
-            if (EventSystem.current != null || FindObjectOfType<EventSystem>() != null) return;
+            if (EventSystem.current != null || FindFirstObjectByType<EventSystem>() != null) return;
             var esGo = new GameObject("EventSystem");
             esGo.AddComponent<EventSystem>();
             esGo.AddComponent<StandaloneInputModule>();
