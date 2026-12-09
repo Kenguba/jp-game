@@ -227,9 +227,9 @@ jobs:
           rm -rf "$DL/cmdline-tools.zip.x"
 
           # --- CMake 3.22.1 (in Unity 6000.0's Android SDK module set;
-          # zip root holds cmake/) ---
+          # the zip root IS the cmake install tree: bin/, share/, doc/) ---
           fetch_unzip "$GOOGLE/cmake-3.22.1-linux.zip" 22308647 cmake.zip
-          move_contents "$DL/cmake.zip.x/cmake" "$SDK/cmake/3.22.1"
+          move_contents "$DL/cmake.zip.x" "$SDK/cmake/3.22.1"
           rm -rf "$DL/cmake.zip.x"
 
           # --- SDK license acceptance files (standard public hashes, as
