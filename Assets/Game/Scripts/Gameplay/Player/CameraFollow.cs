@@ -28,14 +28,14 @@ namespace FDSGAME.Player
         private const float ReferenceHeight = 1080f;
         private const float YawSensitivity = 0.24f;
         private const float PitchSensitivity = 0.16f;
-        // Pitch is the camera's elevation over the focus: +85 looks
-        // almost straight down, -85 almost straight up at the sky.
-        // Only the last 5 degrees at each pole are kept as an
-        // anti-flip dead zone; yaw is unbounded (00013R, ken: the
-        // camera must be able to look in every direction, full circle).
-        private const float MinPitch = -85f;
-        private const float MaxPitch = 85f;
-        private const float LookHeight = 1.35f;
+        // Pitch is the camera's elevation over the focus: +65 looks
+        // steeply down, -55 up at the sky, 0 is level with the focus.
+        // 00004R narrows the 00013R pole-to-pole range to ken's
+        // shooter framing (shoulder height, 4 m boom); yaw is
+        // unbounded.
+        private const float MinPitch = -55f;
+        private const float MaxPitch = 65f;
+        private const float LookHeight = 1.5f;
         private const float AutoFollowYawSpeed = 2.0f;
         private const float DragSmoothTime = 0.025f;
         private const float MinMoveSqrForFollow = 0.0004f;
@@ -47,7 +47,7 @@ namespace FDSGAME.Player
         private const float MinCameraHeight = 0.55f;
 
         public Transform target;
-        public Vector3 offset = new Vector3(0f, 9f, -7f);
+        public Vector3 offset = new Vector3(0f, 2f, -4f);
         public float smoothTime = 0.15f;
 
         private Vector3 _velocity;
