@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JpGame.UI
+namespace FDSGAME.UI
 {
     /// <summary>
     /// Runtime host created by WebViewOpener while the WebView is open and
