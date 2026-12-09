@@ -9,10 +9,11 @@ name: Build Android APK
 # GitHub-hosted runners (container-init hangs, runner lost mid-pull),
 # so this workflow installs the Unity Editor directly from Unity's own
 # CDN — the same tarball Unity Hub downloads — plus the official
-# Android module set for 2022.3.50f1 (changeset c3db7f8bf9b1, module
-# list per Unity's official editor-release API for LINUX x86_64):
-# Android player (.pkg), OpenJDK 11, SDK tools, NDK r23b, build-tools
-# 34.0.0, platform-tools, SDK platforms 33/34/35, cmdline-tools 6.0.
+# Android module set for 6000.0.64f1 (changeset 5360b7cd7953, module
+# list per Unity's official Hub release feed for LINUX x86_64):
+# Android player (.pkg), OpenJDK 17.0.9+9, SDK tools, NDK r23b,
+# build-tools 34.0.0, platform-tools 34.0.5, SDK platforms 33/34,
+# cmdline-tools 6.0, cmake 3.22.1.
 # The Personal license is activated by the Editor's bundled Licensing
 # Client (--activate-ulf --include-personal) with UNITY_EMAIL +
 # UNITY_PASSWORD: the Editor's own -username/-password flags only sign
@@ -68,20 +69,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: unity-dl-cache
-          key: unity-dl-2022.3.50f1-c3db7f8bf9b1-v1
+          key: unity-dl-6000.0.64f1-5360b7cd7953-v1
 
       - name: Cache Library
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-jp-game-android
-          restore-keys: Library-jp-game-
+          key: Library-jp-game-android-u6
+          restore-keys: Library-jp-game-android-u6
 
       - name: Install Unity Editor + Android modules (direct, no Docker)
         run: |
           set -euo pipefail
-          UNITY_VERSION="2022.3.50f1"
-          CDN="https://download.unity3d.com/download_unity/c3db7f8bf9b1"
+          UNITY_VERSION="6000.0.64f1"
+          CDN="https://download.unity3d.com/download_unity/5360b7cd7953"
           GOOGLE="https://dl.google.com/android/repository"
           export UNITY_PATH="$HOME/unity/$UNITY_VERSION"
           DL="$RUNNER_TEMP/unity-dl"
@@ -128,8 +129,8 @@ jobs:
           }
 
           # --- Editor core (size + md5 pinned to Unity's official ini) ---
-          fetch "$CDN/LinuxEditorInstaller/Unity.tar.xz" 4125472828 "$DL/Unity.tar.xz"
-          echo "8f9ea1a86e7cd567137fd0e81f1aac4c  $DL/Unity.tar.xz" | md5sum -c -
+          fetch "$CDN/LinuxEditorInstaller/Unity.tar.xz" 4470286384 "$DL/Unity.tar.xz"
+          echo "5a042bfe56be86ba259b647a2616f05d  $DL/Unity.tar.xz" | md5sum -c -
           tar -I 'xz -T0' -xf "$DL/Unity.tar.xz" -C "$UNITY_PATH"
           rm -f "$DL/Unity.tar.xz"
           UNITY_BIN="$(find "$UNITY_PATH" -maxdepth 3 -type f -name Unity | head -n 1)"
@@ -161,8 +162,8 @@ jobs:
             libxext6 libxrender1 libudev1 libdbus-1-3 libcap2 >/dev/null
           sudo apt-get install -y -qq libgtk-3-0t64 libatk1.0-0t64 \
             libglib2.0-0t64 xvfb >/dev/null || true
-          fetch "$CDN/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$UNITY_VERSION.pkg" 674424830 "$DL/android.pkg"
-          echo "ad23da4a010c0fb973b78fded0528d2f  $DL/android.pkg" | md5sum -c -
+          fetch "$CDN/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$UNITY_VERSION.pkg" 675369822 "$DL/android.pkg"
+          echo "a6837b7892e6d6eaf29ae16d66218b51  $DL/android.pkg" | md5sum -c -
           mkdir -p "$DL/pkg"
           bsdtar -xf "$DL/android.pkg" -C "$DL/pkg"
           rm -f "$DL/android.pkg"
@@ -178,10 +179,10 @@ jobs:
           SDK="$ANDROID_PLAYER/SDK"
           NDK="$ANDROID_PLAYER/NDK"
           JDK="$ANDROID_PLAYER/OpenJDK"
-          mkdir -p "$SDK/build-tools" "$SDK/platforms" "$SDK/cmdline-tools" "$NDK" "$JDK"
+          mkdir -p "$SDK/build-tools" "$SDK/platforms" "$SDK/cmdline-tools" "$SDK/cmake" "$NDK" "$JDK"
 
-          # --- OpenJDK 11.0.14.1+1 ---
-          fetch_unzip "https://download.unity3d.com/download_unity/open-jdk/open-jdk-linux-x64/jdk11.0.14.1-1_c17a2ae6fe1b4281fb613fed32027cf93e0251795387941bd8c1fcb6c74f9db4.zip" 121536013 jdk.zip
+          # --- OpenJDK 17.0.9+9 (the JDK Unity 6000.0 bundles) ---
+          fetch_unzip "https://download.unity3d.com/download_unity/open-jdk/open-jdk-linux-x64/jdk17.0.9-9_8d1cbcce56285f3146cf7761353a643fe573b39e45bd94f35590dca39277f667.zip" 121761411 jdk.zip
           JDK_SRC="$(dirname "$(dirname "$(find "$DL/jdk.zip.x" -type f -path '*/bin/java' | head -n 1)")")"
           move_contents "$JDK_SRC" "$JDK"
           rm -rf "$DL/jdk.zip.x"
@@ -204,25 +205,28 @@ jobs:
           rm -rf "$DL/build-tools.zip.x"
 
           # --- Platform-tools (zip root holds platform-tools/) ---
-          fetch_unzip "$GOOGLE/platform-tools_r32.0.0-linux.zip" 13544738 platform-tools.zip
+          fetch_unzip "$GOOGLE/platform-tools_r34.0.5-linux.zip" 6333075 platform-tools.zip
           move_contents "$DL/platform-tools.zip.x" "$SDK"
           rm -rf "$DL/platform-tools.zip.x"
 
-          # --- SDK platforms 33 / 34 / 35 (zip roots are android-<api>/) ---
+          # --- SDK platforms 33 / 34 (zip roots are android-<api>/); Unity
+          # 6000.0's official Android module set ships platforms 33/34 only ---
           fetch_unzip "$GOOGLE/platform-33_r02.zip" 67334130 platform33.zip
           move_contents "$DL/platform33.zip.x" "$SDK/platforms"
           rm -rf "$DL/platform33.zip.x"
           fetch_unzip "$GOOGLE/platform-34-ext7_r02.zip" 63180079 platform34.zip
           move_contents "$DL/platform34.zip.x" "$SDK/platforms"
           rm -rf "$DL/platform34.zip.x"
-          fetch_unzip "$GOOGLE/platform-35_r01.zip" 64281654 platform35.zip
-          move_contents "$DL/platform35.zip.x" "$SDK/platforms"
-          rm -rf "$DL/platform35.zip.x"
-
           # --- Cmdline-tools 6.0 ---
           fetch_unzip "$GOOGLE/commandlinetools-linux-8092744_latest.zip" 119650630 cmdline-tools.zip
           move_contents "$DL/cmdline-tools.zip.x/cmdline-tools" "$SDK/cmdline-tools/6.0"
           rm -rf "$DL/cmdline-tools.zip.x"
+
+          # --- CMake 3.22.1 (in Unity 6000.0's Android SDK module set;
+          # zip root holds cmake/) ---
+          fetch_unzip "$GOOGLE/cmake-3.22.1-linux.zip" 22308647 cmake.zip
+          move_contents "$DL/cmake.zip.x/cmake" "$SDK/cmake/3.22.1"
+          rm -rf "$DL/cmake.zip.x"
 
           # --- SDK license acceptance files (standard public hashes, as
           # produced by sdkmanager --licenses after accepting) ---
@@ -313,4 +317,19 @@ jobs:
         with:
           name: jp-game-logs
           path: ci-logs
+          if-no-files-found: ignore
+
+      # The Editor migrates project files in the runner workspace on
+      # open; upload the results so the migration can be reviewed and
+      # committed back (ProjectVersion revision, packages-lock).
+      - name: Upload editor-migrated project files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jp-game-migrated-settings
+          path: |
+            ProjectSettings/ProjectVersion.txt
+            ProjectSettings/ProjectSettings.asset
+            Packages/manifest.json
+            Packages/packages-lock.json
           if-no-files-found: ignore
