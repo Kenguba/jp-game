@@ -704,6 +704,30 @@ namespace JpGame.UI
             eventBtn.onClick.AddListener(() => ShowToast("都市补给活动进行中"));
             AttachFeedback(eventBtn, 0.94f);
 
+            // H5 dictionary entrance, same slot language as the activity
+            // shortcut above (bare glyph + bare label): opens ken's H5 word
+            // site in the in-game WebView (WebViewOpener).
+            var dictGo = new GameObject("DictionaryButton");
+            dictGo.transform.SetParent(parent, false);
+            var dictRect = dictGo.AddComponent<RectTransform>();
+            PlaceCenterFromTopLeft(dictRect, 105f, 496f, 114f, 136f);
+
+            var dictIcon = MakeSpriteImage(dictGo.transform, "DictionaryIcon", _icons[IconKind.Globe],
+                new Color(238f / 255f, 244f / 255f, 252f / 255f, 0.98f));
+            dictIcon.rectTransform.anchoredPosition = new Vector2(0f, 15f);
+            dictIcon.rectTransform.sizeDelta = new Vector2(92f, 92f);
+
+            var dictLabel = MakeText(dictGo.transform, "DictionaryLabel", "词典", 24, TextAnchor.MiddleCenter, FontStyle.Bold);
+            dictLabel.color = new Color(246f / 255f, 248f / 255f, 252f / 255f, 0.98f);
+            dictLabel.rectTransform.anchoredPosition = new Vector2(0f, -48f);
+            dictLabel.rectTransform.sizeDelta = new Vector2(96f, 34f);
+            AddTextShadow(dictLabel.gameObject, 1f, -2f, 0.84f);
+
+            var dictBtn = dictGo.AddComponent<Button>();
+            dictBtn.targetGraphic = dictIcon;
+            dictBtn.onClick.AddListener(() => WebViewOpener.Open(WebViewOpener.DictionaryUrl));
+            AttachFeedback(dictBtn, 0.94f);
+
             // Chamfered Wild-Rift mini bookmark button bottom-left
             var bmGo = new GameObject("BookmarkButton");
             bmGo.transform.SetParent(parent, false);
