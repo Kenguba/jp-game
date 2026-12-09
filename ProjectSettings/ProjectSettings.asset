@@ -10,7 +10,7 @@ PlayerSettings:
   defaultScreenHeight: 1080
   companyName: Kenguba
   productName: jp-game
-  bundleVersion: 26.12.09-00010R
+  bundleVersion: 26.12.09-00011R
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   splashScreenBackgroundColor: {r: 0.12, g: 0.12, b: 0.14, a: 1}
@@ -26,7 +26,7 @@ PlayerSettings:
   applicationIdentifier:
     Android: asia.jpedu.jpgame
   overrideDefaultApplicationIdentifier: 1
-  AndroidBundleVersionCode: 10
+  AndroidBundleVersionCode: 11
   AndroidTargetArchitectures: 3
   AndroidMinSdkVersion: 24
   AndroidTargetSdkVersion: 34
