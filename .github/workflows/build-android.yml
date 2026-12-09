@@ -10,10 +10,12 @@ name: Build Android APK
 # so this workflow installs the Unity Editor directly from Unity's own
 # CDN — the same tarball Unity Hub downloads — plus the official
 # Android module set for 6000.0.64f1 (changeset 5360b7cd7953, module
-# list per Unity's official Hub release feed for LINUX x86_64):
-# Android player (.pkg), OpenJDK 17.0.9+9, SDK tools, NDK r23b,
-# build-tools 34.0.0, platform-tools 34.0.5, SDK platforms 33/34,
-# cmdline-tools 6.0, cmake 3.22.1.
+# list per Unity's official editor-release API for this version; the
+# Hub feed's sub-module list is stale for this patch - the editor
+# itself demands the set below):
+# Android player (.pkg), OpenJDK 17.0.9+9, SDK tools, NDK r27c,
+# build-tools 36.0.0, platform-tools 36.0.0, SDK platforms 34/35/36,
+# cmdline-tools 16.0, cmake 3.22.1.
 # The Personal license is activated by the Editor's bundled Licensing
 # Client (--activate-ulf --include-personal) with UNITY_EMAIL +
 # UNITY_PASSWORD: the Editor's own -username/-password flags only sign
@@ -196,34 +198,42 @@ jobs:
           move_contents "$DL/sdk-tools.zip.x" "$SDK"
           rm -rf "$DL/sdk-tools.zip.x"
 
-          # --- NDK r23b ---
-          fetch_unzip "$GOOGLE/android-ndk-r23b-linux.zip" 725122099 ndk.zip
+          # --- NDK r27c ---
+          fetch_unzip "$GOOGLE/android-ndk-r27c-linux.zip" 663987688 ndk.zip
           NDK_SRC="$(dirname "$(find "$DL/ndk.zip.x" -maxdepth 3 -name source.properties | head -n 1)")"
           move_contents "$NDK_SRC" "$NDK"
           rm -rf "$DL/ndk.zip.x"
 
-          # --- Build-tools 34.0.0 (zip root folder is android-14) ---
-          fetch_unzip "$GOOGLE/build-tools_r34-linux.zip" 61224257 build-tools.zip
+          # --- Build-tools 36.0.0 (zip root folder is android-16) ---
+          fetch_unzip "$GOOGLE/build-tools_r36_linux.zip" 63737259 build-tools.zip
           BT_SRC="$(find "$DL/build-tools.zip.x" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          move_contents "$BT_SRC" "$SDK/build-tools/34.0.0"
+          move_contents "$BT_SRC" "$SDK/build-tools/36.0.0"
           rm -rf "$DL/build-tools.zip.x"
 
           # --- Platform-tools (zip root holds platform-tools/) ---
-          fetch_unzip "$GOOGLE/platform-tools_r34.0.5-linux.zip" 6333075 platform-tools.zip
+          fetch_unzip "$GOOGLE/platform-tools_r36.0.0-linux.zip" 7904253 platform-tools.zip
           move_contents "$DL/platform-tools.zip.x" "$SDK"
           rm -rf "$DL/platform-tools.zip.x"
 
-          # --- SDK platforms 33 / 34 (zip roots are android-<api>/); Unity
-          # 6000.0's official Android module set ships platforms 33/34 only ---
-          fetch_unzip "$GOOGLE/platform-33_r02.zip" 67334130 platform33.zip
-          move_contents "$DL/platform33.zip.x" "$SDK/platforms"
-          rm -rf "$DL/platform33.zip.x"
+          # --- SDK platforms 34 / 35 / 36 (6000.0.64f1's official set);
+          # zip roots are android-<internal>/, and Unity 6000.0's SDK
+          # manager rejects any other folder name, so each platform is
+          # moved to platforms/android-<api> explicitly ---
           fetch_unzip "$GOOGLE/platform-34-ext7_r02.zip" 63180079 platform34.zip
-          move_contents "$DL/platform34.zip.x" "$SDK/platforms"
+          P_SRC="$(dirname "$(find "$DL/platform34.zip.x" -name android.jar | head -n 1)")"
+          mv "$P_SRC" "$SDK/platforms/android-34"
           rm -rf "$DL/platform34.zip.x"
-          # --- Cmdline-tools 6.0 ---
-          fetch_unzip "$GOOGLE/commandlinetools-linux-8092744_latest.zip" 119650630 cmdline-tools.zip
-          move_contents "$DL/cmdline-tools.zip.x/cmdline-tools" "$SDK/cmdline-tools/6.0"
+          fetch_unzip "$GOOGLE/platform-35_r01.zip" 64281654 platform35.zip
+          P_SRC="$(dirname "$(find "$DL/platform35.zip.x" -name android.jar | head -n 1)")"
+          mv "$P_SRC" "$SDK/platforms/android-35"
+          rm -rf "$DL/platform35.zip.x"
+          fetch_unzip "$GOOGLE/platform-36_r02.zip" 65878410 platform36.zip
+          P_SRC="$(dirname "$(find "$DL/platform36.zip.x" -name android.jar | head -n 1)")"
+          mv "$P_SRC" "$SDK/platforms/android-36"
+          rm -rf "$DL/platform36.zip.x"
+          # --- Cmdline-tools 16.0 ---
+          fetch_unzip "$GOOGLE/commandlinetools-linux-12266719_latest.zip" 165618711 cmdline-tools.zip
+          move_contents "$DL/cmdline-tools.zip.x/cmdline-tools" "$SDK/cmdline-tools/16.0"
           rm -rf "$DL/cmdline-tools.zip.x"
 
           # --- CMake 3.22.1 (in Unity 6000.0's Android SDK module set;
@@ -240,7 +250,7 @@ jobs:
 
           # --- Verify the installed layout Unity expects ---
           for p in "$ANDROID_PLAYER/Tools" "$ANDROID_PLAYER/Variations" \
-                   "$SDK/platforms/android-34" "$SDK/build-tools/34.0.0" \
+                   "$SDK/platforms/android-34" "$SDK/build-tools/36.0.0" \
                    "$SDK/platform-tools" "$NDK/source.properties" "$JDK/bin/java"; do
             if [ ! -e "$p" ]; then
               echo "::error::Expected installed path missing: $p"
