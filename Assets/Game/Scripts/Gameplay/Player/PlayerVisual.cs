@@ -84,6 +84,13 @@ namespace JpGame.Player
             delta.y = 0f;
             var speed = Time.deltaTime > 0f ? delta.magnitude / Time.deltaTime : 0f;
             _anim.MoveBlend = Mathf.Clamp01(speed / 5f);
+            // Walk is fully weighted at 2.5 m/s, run at 5 m/s (the
+            // blend denominators), so those are the clips' nominal
+            // speeds for rate matching.
+            var nominal = speed < 2.5f ? 2.5f : 5f;
+            _anim.LocomotionRate = speed < 0.05f
+                ? 1f
+                : Mathf.Clamp(speed / nominal, 0.5f, 1.6f);
         }
 
         private void OnDestroy()

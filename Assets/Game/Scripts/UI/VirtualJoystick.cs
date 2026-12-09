@@ -4,13 +4,19 @@ using UnityEngine.EventSystems;
 namespace JpGame.UI
 {
     /// <summary>
-    /// Floating MOBA-style joystick. The component sits on an invisible
-    /// touch zone covering the left part of the screen; wherever the
-    /// thumb lands inside the zone becomes the stick's origin, the knob
-    /// follows within the radius, and when the thumb drags past the
-    /// radius the base itself glides along so the direction never
-    /// saturates early. On release the base eases back to its home
-    /// corner. PlayerController only ever reads Direction.
+    /// MOBA-style joystick with two modes (player setting, default
+    /// fixed): 固定 — the base stays at its home corner and only the
+    /// knob travels; 跟随 (FloatingMode) — wherever the thumb lands
+    /// inside the zone becomes the stick's origin, the knob follows
+    /// within the radius, and when the thumb drags past the radius
+    /// the base itself glides along so the direction never saturates
+    /// early; on release the base eases back home.
+    ///
+    /// In both modes the base centre is clamped so the whole disc
+    /// always stays inside the touch zone (which lives inside the
+    /// safe area): the follow-the-thumb snap used to centre the disc
+    /// on a thumb pressed at the screen corner and leave half of it
+    /// off-screen. PlayerController only ever reads Direction.
     /// </summary>
     public class VirtualJoystick : MonoBehaviour, IPointerDownHandler,
         IDragHandler, IPointerUpHandler
@@ -27,6 +33,10 @@ namespace JpGame.UI
 
         [Tooltip("Stick radius in UI units.")]
         public float radius = 110f;
+
+        /// <summary>跟随摇杆 when true; 固定摇杆 (base pinned home)
+        /// when false. Set from the persisted player setting.</summary>
+        public bool FloatingMode { get; set; }
 
         /// <summary>Current stick direction, magnitude 0..1.</summary>
         public Vector2 Direction { get; private set; }
@@ -56,8 +66,9 @@ namespace JpGame.UI
             _activePointer = eventData.pointerId;
             _returning = false;
             if (visualGroup != null) visualGroup.alpha = 1f;
-            if (ToLocal(eventData.position, out var local))
-                baseRect.anchoredPosition = local;
+            if (knobRect != null) knobRect.localScale = new Vector3(0.9f, 0.9f, 1f);
+            if (FloatingMode && ToLocal(eventData.position, out var local))
+                baseRect.anchoredPosition = ClampBase(local);
             UpdateStick(eventData.position);
         }
 
@@ -72,23 +83,44 @@ namespace JpGame.UI
             if (eventData.pointerId != _activePointer) return;
             _activePointer = -1;
             ResetStickVisuals();
-            _returning = true;
+            _returning = FloatingMode;
         }
 
         private void ResetAll()
         {
             _activePointer = -1;
             _returning = false;
-            if (baseRect != null) baseRect.anchoredPosition = _home;
+            if (baseRect != null) baseRect.anchoredPosition = ClampBase(_home);
             ResetStickVisuals();
         }
 
         private void ResetStickVisuals()
         {
             Direction = Vector2.zero;
-            if (knobRect != null) knobRect.anchoredPosition = Vector2.zero;
+            if (knobRect != null)
+            {
+                knobRect.anchoredPosition = Vector2.zero;
+                knobRect.localScale = Vector3.one;
+            }
             if (directionIndicator != null) directionIndicator.gameObject.SetActive(false);
             if (visualGroup != null) visualGroup.alpha = idleAlpha;
+        }
+
+        /// <summary>Keeps the whole base disc inside the touch zone:
+        /// the centre may roam only within the zone shrunk by the
+        /// disc's half size (plus a small breathing margin).</summary>
+        private Vector2 ClampBase(Vector2 position)
+        {
+            if (baseRect == null || _zone == null) return position;
+            var half = baseRect.sizeDelta.x * 0.5f + 6f;
+            var size = _zone.rect.size;
+            position.x = size.x > half * 2f
+                ? Mathf.Clamp(position.x, half, size.x - half)
+                : size.x * 0.5f;
+            position.y = size.y > half * 2f
+                ? Mathf.Clamp(position.y, half, size.y - half)
+                : size.y * 0.5f;
+            return position;
         }
 
         private void Update()
@@ -111,10 +143,22 @@ namespace JpGame.UI
             var delta = local - baseRect.anchoredPosition;
             if (delta.magnitude > radius)
             {
-                // Thumb outran the stick: glide the base along with it,
-                // keeping the knob pinned at the rim.
-                baseRect.anchoredPosition += delta - delta.normalized * radius;
-                delta = delta.normalized * radius;
+                if (FloatingMode)
+                {
+                    // Thumb outran the stick: glide the base along
+                    // with it (clamped inside the zone), keeping the
+                    // knob pinned at the rim.
+                    baseRect.anchoredPosition = ClampBase(
+                        baseRect.anchoredPosition + delta - delta.normalized * radius);
+                    delta = local - baseRect.anchoredPosition;
+                    if (delta.magnitude > radius)
+                        delta = delta.normalized * radius;
+                }
+                else
+                {
+                    // Fixed base: the knob alone saturates at the rim.
+                    delta = delta.normalized * radius;
+                }
             }
             knobRect.anchoredPosition = delta;
             Direction = delta / radius;

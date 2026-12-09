@@ -28,6 +28,8 @@ namespace JpGame.Gameplay
 
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
+        private AnimationClipPlayable _walkPlayable;
+        private AnimationClipPlayable _runPlayable;
         private AnimationClipPlayable _attackPlayable;
         private AnimationClipPlayable _hitPlayable;
         private AnimationClipPlayable _deathPlayable;
@@ -35,10 +37,19 @@ namespace JpGame.Gameplay
         private float _hitLength;
         private float _attackTime = -1f;
         private float _hitTime = -1f;
+        private float _lastRate = 1f;
         private bool _dead;
 
         /// <summary>Locomotion blend 0..1 (0 = idle, ~0.5 = walk, 1 = run).</summary>
         public float MoveBlend { get; set; }
+
+        /// <summary>
+        /// Playback rate for the walk/run clips, fed by the owning
+        /// visual from the body's actual speed versus the speed the
+        /// clips were authored for, so feet track the ground instead
+        /// of skating. 1 = authored rate.
+        /// </summary>
+        public float LocomotionRate { get; set; } = 1f;
 
         /// <summary>How long the death clip needs on screen (capped).</summary>
         public float DeathDuration { get; private set; }
@@ -59,6 +70,17 @@ namespace JpGame.Gameplay
             foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 renderer.updateWhenOffscreen = true;
 
+            // Locomotion clips are continuous by contract, but the
+            // packs reach the build as one-shot clips (their import
+            // loop flag does not survive the fresh CI import), so an
+            // un-looped walk played once, clamped on its last frame
+            // and the body slid with frozen legs. The driver owns the
+            // contract: force looping here, on the clips themselves,
+            // instead of trusting per-file import settings.
+            if (idle != null) idle.wrapMode = WrapMode.Loop;
+            if (walk != null) walk.wrapMode = WrapMode.Loop;
+            if (run != null) run.wrapMode = WrapMode.Loop;
+
             _graph = PlayableGraph.Create("SkeletalAnimator");
             _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             var output = AnimationPlayableOutput.Create(_graph, "Animation", animator);
@@ -66,8 +88,8 @@ namespace JpGame.Gameplay
             output.SetSourcePlayable(_mixer);
 
             Connect(IdleInput, idle);
-            Connect(WalkInput, walk);
-            Connect(RunInput, run);
+            _walkPlayable = Connect(WalkInput, walk);
+            _runPlayable = Connect(RunInput, run);
             _attackPlayable = Connect(AttackInput, attack);
             _hitPlayable = Connect(HitInput, hit);
             _deathPlayable = Connect(DeathInput, death);
@@ -122,6 +144,14 @@ namespace JpGame.Gameplay
         private void Update()
         {
             if (!_graph.IsValid()) return;
+
+            var rate = Mathf.Clamp(LocomotionRate, 0.3f, 2f);
+            if (Mathf.Abs(rate - _lastRate) > 0.01f)
+            {
+                _lastRate = rate;
+                if (_walkPlayable.IsValid()) _walkPlayable.SetSpeed(rate);
+                if (_runPlayable.IsValid()) _runPlayable.SetSpeed(rate);
+            }
 
             var attackW = Envelope(ref _attackTime, _attackLength);
             var hitW = Envelope(ref _hitTime, _hitLength);

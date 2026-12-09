@@ -23,6 +23,7 @@ namespace JpGame.UI
         private const float MinX = -62f, MaxX = 62f, MinZ = -80f, MaxZ = 62f;
 
         private Transform _player;
+        private Sprite _frameSprite;
         private RectTransform _miniRoot;
         private RectTransform _miniArrow;
         private RectTransform[] _miniNpcDots;
@@ -78,11 +79,13 @@ namespace JpGame.UI
 
         // ---- construction (called by UIManager) ---------------------------
 
-        public static MapView Build(Transform hudParent, System.Action onOpenChanged)
+        public static MapView Build(Transform hudParent, System.Action onOpenChanged,
+            Sprite frameSprite = null)
         {
             var host = new GameObject("MapView");
             host.transform.SetParent(hudParent, false);
             var view = host.AddComponent<MapView>();
+            view._frameSprite = frameSprite;
             view._miniRoot = view.BuildPanel(hudParent, "MiniMap",
                 new Vector2(1f, 1f), new Vector2(-28f, -104f), new Vector2(230f, 230f),
                 true, out view._miniArrow, out view._miniNpcDots, false);
@@ -174,6 +177,25 @@ namespace JpGame.UI
                 npcDots[i] = Dot(Vector2.zero, 9f, new Color(0.4f, 0.9f, 1f, 1f), null);
 
             arrow = BuildArrow();
+
+            // Chamfered neon frame (the HUD's shared panel rim) on
+            // top of the map contents, so the panel reads as part of
+            // the same tech language instead of a plain square.
+            if (_frameSprite != null)
+            {
+                var frameGo = new GameObject("Frame");
+                frameGo.transform.SetParent(root, false);
+                var frt = frameGo.AddComponent<RectTransform>();
+                frt.anchorMin = Vector2.zero;
+                frt.anchorMax = Vector2.one;
+                frt.offsetMin = Vector2.zero;
+                frt.offsetMax = Vector2.zero;
+                var fimg = frameGo.AddComponent<Image>();
+                fimg.sprite = _frameSprite;
+                fimg.type = Image.Type.Sliced;
+                fimg.color = new Color(0.30f, 0.88f, 1.00f, 0.95f);
+                fimg.raycastTarget = false;
+            }
             return root;
 
             RectTransform Rect(Vector2 center, Vector2 rectSize, Color color)

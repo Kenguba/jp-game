@@ -18,12 +18,16 @@ namespace JpGame.UI
     /// - top-center: quest target romaji + hint + replay pronunciation button
     /// - boss review banner (mistake count / active Boss review) + transient notice
     /// - top-right: return-to-home button + minimap (tap opens full map)
-    /// - bottom-left: floating joystick (origin follows the thumb)
+    /// - bottom-left: joystick (fixed home base by default; a
+    ///   follow-the-thumb floating mode lives in the settings panel)
     /// - bottom-right: MOBA fan cluster — big attack button, skill and
-    ///   dash buttons with radial cooldown sweeps, weapon switch; the
-    ///   weapon name/status sit in a compact card above the fan
+    ///   dash buttons with radial cooldown sweeps, weapon switch, and
+    ///   the three universal extra-skill buttons; the weapon
+    ///   name/status sit in a compact card above the fan
     /// - center modals: row clear (with stars), boss clear, game over
-    /// Built procedurally in code (same palette & font as LoadingScreen / StartScreen).
+    /// All cards and modals wear the chamfered neon-rim panel language
+    /// of the login/Home screens. Built procedurally in code (same
+    /// palette & font as LoadingScreen / StartScreen).
     /// </summary>
     public class UIManager : MonoBehaviour
     {
@@ -31,7 +35,8 @@ namespace JpGame.UI
         public static bool IsAnyModalOpen => Instance != null &&
             (Instance._anyModalOpen ||
              (Instance._map != null && Instance._map.IsOpen) ||
-             (Instance._devPanel != null && Instance._devPanel.activeSelf));
+             (Instance._devPanel != null && Instance._devPanel.activeSelf) ||
+             (Instance._settingsPanel != null && Instance._settingsPanel.activeSelf));
 
         private static readonly Color CardColor = new Color(0.08f, 0.09f, 0.12f, 0.72f);
         private static readonly Color ModalBgColor = new Color(0.08f, 0.09f, 0.12f, 0.94f);
@@ -50,10 +55,14 @@ namespace JpGame.UI
         private static readonly Color SkillAccentColor = new Color(0.72f, 0.52f, 1.00f, 0.96f);
         private static readonly Color SwapAccentColor = new Color(0.32f, 0.82f, 0.56f, 0.96f);
         private static readonly Color DiscCoreDark = new Color(0.06f, 0.09f, 0.14f, 0.76f);
+        /// <summary>Neon edge colour of the tech panel language shared
+        /// with the login/Home screens (chamfered rims below).</summary>
+        private static readonly Color TechCyan = new Color(0.30f, 0.88f, 1.00f, 0.95f);
 
         private enum HudIconKind
         {
-            FireGun, AttackMelee, AttackBow, Dash, Skill, SwapWeapon
+            FireGun, AttackMelee, AttackBow, Dash, Skill, SwapWeapon,
+            Lightning, Burst, Shockwave
         }
 
         [Header("HUD")]
@@ -80,6 +89,13 @@ namespace JpGame.UI
         private CameraDragZone _cameraDragZone;
         private Transform _playerTransform;
         private GameObject _devPanel;
+        private GameObject _settingsPanel;
+        private Button _fixedModeButton;
+        private Button _floatModeButton;
+
+        /// <summary>Joystick mode setting: 0 = 固定摇杆 (default),
+        /// 1 = 跟随摇杆. Persisted across runs.</summary>
+        private const string JoystickModeKey = "JoystickFloating";
         private GameObject _crosshair;
         private Image _attackIconImage;
         private Image _attackRimImage;
@@ -90,6 +106,10 @@ namespace JpGame.UI
         private string _lastSkillName;
         private Image _dashCooldownImage;
         private Text _dashCooldownText;
+        private readonly Image[] _extraCooldownImages =
+            new Image[SkillController.ExtraSkillCount];
+        private readonly Text[] _extraCooldownTexts =
+            new Text[SkillController.ExtraSkillCount];
         private Canvas _canvas;
         private RectTransform _safeAreaRoot;
         private Rect _lastSafeArea;
@@ -108,6 +128,11 @@ namespace JpGame.UI
         private Sprite _joystickKnobSprite;
         private Sprite _buttonGlowSprite;
         private Sprite _buttonDiscSprite;
+        private Sprite _panelFillSprite;
+        private Sprite _panelRimSprite;
+        /// <summary>Chamfered fill shared with the static MakeButton
+        /// (assigned in BuildHudSprites before any button is built).</summary>
+        private static Sprite _sButtonSprite;
         private readonly Dictionary<HudIconKind, Sprite> _hudIcons = new Dictionary<HudIconKind, Sprite>();
 
         [Header("Panels")]
@@ -212,6 +237,16 @@ namespace JpGame.UI
                 if (_dashCooldownText != null)
                     _dashCooldownText.text = left > 0f
                         ? Mathf.CeilToInt(_skills.DashSecondsLeft).ToString()
+                        : "";
+            }
+            for (var i = 0; i < _extraCooldownImages.Length; i++)
+            {
+                if (_extraCooldownImages[i] == null) continue;
+                var left = _skills.ExtraSkillCooldown01(i);
+                _extraCooldownImages[i].fillAmount = left;
+                if (_extraCooldownTexts[i] != null)
+                    _extraCooldownTexts[i].text = left > 0f
+                        ? Mathf.CeilToInt(_skills.ExtraSkillSecondsLeft(i)).ToString()
                         : "";
             }
         }
@@ -499,10 +534,11 @@ namespace JpGame.UI
             BuildJoystick(_safeAreaRoot);
             BuildActionCluster(_safeAreaRoot);
             BuildCrosshair(_safeAreaRoot);
-            _map = MapView.Build(_safeAreaRoot, null);
+            _map = MapView.Build(_safeAreaRoot, null, _panelRimSprite);
             BuildNoticeBar(_safeAreaRoot);
             BuildModals(canvasGo.transform);
             BuildDevPanel(canvasGo.transform);
+            BuildSettingsPanel(canvasGo.transform);
         }
 
         private void ApplySafeArea()
@@ -518,7 +554,7 @@ namespace JpGame.UI
 
         private void BuildTopLeftStats(Transform parent)
         {
-            var card = MakeImage(parent, "StatsCard", CardColor);
+            var card = MakePanel(parent, "StatsCard", CardColor, TechCyan);
             Place(card.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(28f, -24f), new Vector2(400f, 132f));
 
@@ -539,7 +575,7 @@ namespace JpGame.UI
 
         private void BuildTopCenterTarget(Transform parent)
         {
-            var card = MakeImage(parent, "TargetCard", CardColor);
+            var card = MakePanel(parent, "TargetCard", CardColor, TechCyan);
             Place(card.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -24f), new Vector2(620f, 132f));
 
@@ -559,7 +595,7 @@ namespace JpGame.UI
             replaySoundButton.onClick.AddListener(() => GameManager.Instance?.ReplayPronunciation());
             replaySoundButton.gameObject.AddComponent<DragBlocker>();
 
-            var banner = MakeImage(parent, "BossReviewBanner", CardColor);
+            var banner = MakePanel(parent, "BossReviewBanner", CardColor, SelectedColor);
             Place(banner.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -168f), new Vector2(680f, 48f));
             bossBannerText = MakeText(banner.transform, "BossBannerText", "", 24, TextAnchor.MiddleCenter);
@@ -589,6 +625,82 @@ namespace JpGame.UI
                 if (_devPanel != null) _devPanel.SetActive(true);
             });
             devButton.gameObject.AddComponent<DragBlocker>();
+
+            // Settings entry (joystick mode lives here — the world
+            // HUD has no pause menu, and this row is its top bar).
+            var settingsButton = MakeButton(parent, "SettingsButton", "设置",
+                new Vector2(132f, 60f), LockedColor, 26);
+            Place(settingsButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-316f, -24f), new Vector2(132f, 60f));
+            settingsButton.onClick.AddListener(() =>
+            {
+                if (_settingsPanel != null) _settingsPanel.SetActive(true);
+            });
+            settingsButton.gameObject.AddComponent<DragBlocker>();
+        }
+
+        /// <summary>
+        /// The settings panel: currently the one player-facing
+        /// preference — joystick mode （固定 / 跟随）, persisted in
+        /// PlayerPrefs and applied to the live joystick at once.
+        /// </summary>
+        private void BuildSettingsPanel(Transform parent)
+        {
+            var overlay = MakeImage(parent, "SettingsPanel", OverlayColor);
+            Stretch(overlay.rectTransform);
+
+            var card = MakePanel(overlay.transform, "Card", ModalBgColor, TechCyan);
+            card.rectTransform.sizeDelta = new Vector2(640f, 400f);
+
+            var title = MakeText(card.transform, "Title", "设置", 36,
+                TextAnchor.MiddleCenter);
+            title.color = SelectedColor;
+            title.rectTransform.anchoredPosition = new Vector2(0f, 140f);
+            title.rectTransform.sizeDelta = new Vector2(560f, 56f);
+
+            var label = MakeText(card.transform, "JoystickModeLabel", "摇杆模式", 28,
+                TextAnchor.MiddleCenter);
+            label.color = GreyText;
+            label.rectTransform.anchoredPosition = new Vector2(0f, 74f);
+            label.rectTransform.sizeDelta = new Vector2(560f, 44f);
+
+            _fixedModeButton = MakeButton(card.transform, "FixedModeButton", "固定摇杆",
+                new Vector2(216f, 84f), OwnedColor, 28);
+            _fixedModeButton.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(-124f, -8f);
+            _fixedModeButton.onClick.AddListener(() => SetJoystickMode(false));
+
+            _floatModeButton = MakeButton(card.transform, "FloatModeButton", "跟随摇杆",
+                new Vector2(216f, 84f), LockedColor, 28);
+            _floatModeButton.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(124f, -8f);
+            _floatModeButton.onClick.AddListener(() => SetJoystickMode(true));
+
+            var close = MakeButton(card.transform, "CloseButton", "关闭",
+                new Vector2(216f, 72f), LockedColor, 28);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -132f);
+            close.onClick.AddListener(() => _settingsPanel.SetActive(false));
+
+            overlay.gameObject.SetActive(false);
+            _settingsPanel = overlay.gameObject;
+            RefreshJoystickModeButtons();
+        }
+
+        private void SetJoystickMode(bool floating)
+        {
+            PlayerPrefs.SetInt(JoystickModeKey, floating ? 1 : 0);
+            PlayerPrefs.Save();
+            if (Joystick != null) Joystick.FloatingMode = floating;
+            RefreshJoystickModeButtons();
+        }
+
+        private void RefreshJoystickModeButtons()
+        {
+            var floating = PlayerPrefs.GetInt(JoystickModeKey, 0) == 1;
+            if (_fixedModeButton != null)
+                _fixedModeButton.targetGraphic.color = floating ? LockedColor : OwnedColor;
+            if (_floatModeButton != null)
+                _floatModeButton.targetGraphic.color = floating ? OwnedColor : LockedColor;
         }
 
         /// <summary>
@@ -602,7 +714,7 @@ namespace JpGame.UI
             var overlay = MakeImage(parent, "DevPanel", OverlayColor);
             Stretch(overlay.rectTransform);
 
-            var card = MakeImage(overlay.transform, "Card", ModalBgColor);
+            var card = MakePanel(overlay.transform, "Card", ModalBgColor, TechCyan);
             card.rectTransform.sizeDelta = new Vector2(760f, 560f);
 
             var title = MakeText(card.transform, "Title", "开发模式 · 选择目的地", 36,
@@ -690,6 +802,7 @@ namespace JpGame.UI
             joy.visualGroup = visualGroup;
             joy.idleAlpha = 0.70f;
             joy.radius = 104f;
+            joy.FloatingMode = PlayerPrefs.GetInt(JoystickModeKey, 0) == 1;
             Joystick = joy;
         }
 
@@ -710,7 +823,7 @@ namespace JpGame.UI
         /// </summary>
         private void BuildActionCluster(Transform parent)
         {
-            var card = MakeImage(parent, "WeaponCard", CardColor);
+            var card = MakePanel(parent, "WeaponCard", CardColor, TechCyan);
             card.raycastTarget = false;
             Place(card.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-28f, 360f), new Vector2(300f, 84f));
@@ -743,6 +856,32 @@ namespace JpGame.UI
                 out _skillCooldownImage, out _skillCooldownText);
             skill.onDown.AddListener(OnSkillButtonDown);
             _skillNameText = skill.transform.Find("Label")?.GetComponent<Text>();
+
+            // Universal extra skills (00009R follow-up): a vertical
+            // trio left of the fan, each with its own icon, label and
+            // radial cooldown sweep, wired to SkillController's
+            // extra-skill slots.
+            var extraIcons = new[]
+            {
+                HudIconKind.Lightning, HudIconKind.Burst, HudIconKind.Shockwave
+            };
+            var extraLabels = new[] { "雷霆", "连珠", "震荡" };
+            var extraAccents = new[]
+            {
+                new Color(0.45f, 0.80f, 1.00f, 0.96f),
+                new Color(1.00f, 0.72f, 0.30f, 0.96f),
+                new Color(0.55f, 0.95f, 0.85f, 0.96f),
+            };
+            for (var i = 0; i < SkillController.ExtraSkillCount; i++)
+            {
+                var index = i;
+                var extra = MakeFanButton(parent, "ExtraSkillButton" + i,
+                    extraLabels[i], _hudIcons[extraIcons[i]],
+                    104f, new Vector2(-392f, 46f + i * 118f), extraAccents[i], 50f, 10f,
+                    out _, out _, out _,
+                    out _extraCooldownImages[i], out _extraCooldownTexts[i]);
+                extra.onDown.AddListener(() => _skills?.CastExtraSkill(index));
+            }
 
             // Circular WR/HoK weapon swap button (icon-only, drag-blocked so drags don't rotate camera)
             var swapGo = new GameObject("NextWeaponButton");
@@ -846,7 +985,7 @@ namespace JpGame.UI
 
         private void BuildNoticeBar(Transform parent)
         {
-            var bg = MakeImage(parent, "BossNotice", ModalBgColor);
+            var bg = MakePanel(parent, "BossNotice", ModalBgColor, SelectedColor);
             Place(bg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 120f), new Vector2(620f, 72f));
             _noticeText = MakeText(bg.transform, "NoticeText", "", 28, TextAnchor.MiddleCenter);
@@ -877,7 +1016,7 @@ namespace JpGame.UI
             var overlay = MakeImage(parent, name, OverlayColor);
             Stretch(overlay.rectTransform);
 
-            var card = MakeImage(overlay.transform, "Card", ModalBgColor);
+            var card = MakePanel(overlay.transform, "Card", ModalBgColor, accent);
             card.rectTransform.sizeDelta = new Vector2(680f, 380f);
 
             titleLabel = MakeText(card.transform, "Title", titleText, 48, TextAnchor.MiddleCenter);
@@ -916,6 +1055,25 @@ namespace JpGame.UI
             return image;
         }
 
+        /// <summary>
+        /// A HUD panel in the login/Home tech language: a chamfered
+        /// dark fill plus a thin neon rim, both 9-sliced procedural
+        /// sprites so any panel size keeps its cut corners. Geometry,
+        /// text and wiring stay with the caller — this is style only.
+        /// </summary>
+        private Image MakePanel(Transform parent, string name, Color fillColor, Color rimColor)
+        {
+            var image = MakeImage(parent, name, fillColor);
+            image.sprite = _panelFillSprite;
+            image.type = Image.Type.Sliced;
+            var rim = MakeImage(image.transform, "Rim", rimColor);
+            rim.sprite = _panelRimSprite;
+            rim.type = Image.Type.Sliced;
+            rim.raycastTarget = false;
+            Stretch(rim.rectTransform);
+            return image;
+        }
+
         private static Text MakeText(Transform parent, string name, string text,
             int size, TextAnchor alignment)
         {
@@ -943,6 +1101,11 @@ namespace JpGame.UI
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
             image.color = color;
+            if (_sButtonSprite != null)
+            {
+                image.sprite = _sButtonSprite;
+                image.type = Image.Type.Sliced;
+            }
             var rect = image.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -976,6 +1139,16 @@ namespace JpGame.UI
             return sp;
         }
 
+        private Sprite TrackSlicedSprite(Texture2D tex, float border)
+        {
+            _ownedAssets.Add(tex);
+            var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect,
+                new Vector4(border, border, border, border));
+            _ownedAssets.Add(sp);
+            return sp;
+        }
+
         private void BuildHudSprites()
         {
             _discSprite = TrackSprite(CreateCircleTexture(64));
@@ -984,9 +1157,46 @@ namespace JpGame.UI
             _joystickArcSprite = TrackSprite(CreateJoystickArcTexture(256));
             _joystickKnobSprite = TrackSprite(CreateJoystickKnobTexture(128));
             _buttonDiscSprite = TrackSprite(CreateActionDiscTexture(192));
+            _panelFillSprite = TrackSlicedSprite(CreateChamferTexture(96, false), 30f);
+            _panelRimSprite = TrackSlicedSprite(CreateChamferTexture(96, true), 30f);
+            _sButtonSprite = _panelFillSprite;
 
             foreach (HudIconKind kind in System.Enum.GetValues(typeof(HudIconKind)))
                 _hudIcons[kind] = TrackSprite(CreateHudIconTexture(kind, 96));
+        }
+
+        /// <summary>
+        /// Chamfered-rectangle SDF texture for the tech panels: the
+        /// fill variant is a white silhouette (Image.color supplies
+        /// the panel colour), the rim variant is only the bright edge
+        /// band. The 45° corner cuts live inside the 9-slice border,
+        /// so stretched panels keep exact corners at any size.
+        /// </summary>
+        private static Texture2D CreateChamferTexture(int s, bool rimOnly)
+        {
+            var tex = MakeTex(s, s);
+            var px = new Color[s * s];
+            var c = (s - 1) * 0.5f;
+            var half = s * 0.5f - 1.5f;
+            var chamfer = s * 0.26f;
+            var aa = 1.6f;
+            for (var y = 0; y < s; y++)
+            {
+                for (var x = 0; x < s; x++)
+                {
+                    var dx = Mathf.Abs(x - c);
+                    var dy = Mathf.Abs(y - c);
+                    var d = Mathf.Max(Mathf.Max(dx - half, dy - half),
+                        (dx + dy - (2f * half - chamfer)) * 0.7071f);
+                    var a = rimOnly
+                        ? Mathf.Clamp01(1f - Mathf.Abs(d) / (aa * 1.5f))
+                        : Mathf.Clamp01(0.5f - d / aa);
+                    px[y * s + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private static Texture2D MakeTex(int w, int h) =>
@@ -1060,9 +1270,17 @@ namespace JpGame.UI
                     var body = Mathf.Clamp01((0.97f - r) / aa);
                     if (body > 0.001f)
                     {
-                        var shade = Mathf.Lerp(0.30f, 0.44f, r);
+                        var shade = Mathf.Lerp(0.34f, 0.52f, r);
                         c = new Color(0.05f, 0.09f, 0.14f, shade * body);
                     }
+
+                    // Soft cyan glow welling up toward the rim, a gold
+                    // hairline inside it, then the existing rings.
+                    var glow = RingAlpha(r, 0.66f, 0.97f, aa) * 0.30f;
+                    if (glow > 0.001f) c = AlphaOver(c, new Color(0.26f, 0.84f, 1.00f, glow));
+
+                    var hairline = RingAlpha(r, 0.775f, 0.80f, aa) * 0.55f;
+                    if (hairline > 0.001f) c = AlphaOver(c, new Color(goldTick.r, goldTick.g, goldTick.b, hairline));
 
                     var mid = RingAlpha(r, 0.60f, 0.625f, aa);
                     if (mid > 0.001f) c = AlphaOver(c, new Color(innerRing.r, innerRing.g, innerRing.b, innerRing.a * mid));
@@ -1135,6 +1353,11 @@ namespace JpGame.UI
                             new Color(0.42f, 0.86f, 1.00f, 0.98f), spec * 0.72f);
                         baseCol.a *= cov;
                         c = baseCol;
+                        // Bright core so the knob reads as lit glass,
+                        // matching the base's cyan glow language.
+                        var core = Mathf.Clamp01((0.36f - r) / aa);
+                        if (core > 0.001f)
+                            c = AlphaOver(c, new Color(0.78f, 0.97f, 1.00f, 0.38f * core));
                     }
                     var rim = RingAlpha(r, 0.85f, 0.95f, aa);
                     if (rim > 0.001f) c = AlphaOver(c, new Color(0.95f, 0.85f, 0.58f, 0.92f * rim));
@@ -1265,6 +1488,39 @@ namespace JpGame.UI
                     var b2 = SdSegment(p, new Vector2(-0.56f, -0.18f), new Vector2(-0.76f, -0.38f)) - 0.065f;
                     var d = Mathf.Min(gap, Mathf.Min(Mathf.Min(a1, a2), Mathf.Min(b1, b2)));
                     return new Color(0.92f, 1f, 0.92f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.Lightning:
+                {
+                    // Zigzag bolt from three thick segments.
+                    var s1 = SdSegment(p, new Vector2(0.24f, 0.80f), new Vector2(-0.20f, 0.10f)) - 0.13f;
+                    var s2 = SdSegment(p, new Vector2(-0.20f, 0.10f), new Vector2(0.12f, 0.02f)) - 0.12f;
+                    var s3 = SdSegment(p, new Vector2(0.12f, 0.02f), new Vector2(-0.16f, -0.80f)) - 0.13f;
+                    var d = Mathf.Min(s1, Mathf.Min(s2, s3));
+                    return new Color(1f, 0.95f, 0.72f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.Burst:
+                {
+                    // Three staggered rounds with speed trails.
+                    var d = 1f;
+                    var ys = new[] { 0.42f, 0f, -0.42f };
+                    var xs = new[] { 0.30f, 0.52f, 0.30f };
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var dot = (p - new Vector2(xs[i], ys[i])).magnitude - 0.13f;
+                        var trail = SdSegment(p, new Vector2(-0.72f, ys[i]),
+                            new Vector2(xs[i] - 0.22f, ys[i])) - 0.055f;
+                        d = Mathf.Min(d, Mathf.Min(dot, trail));
+                    }
+                    return new Color(1f, 0.90f, 0.80f, SmoothAlpha(d, aa));
+                }
+                case HudIconKind.Shockwave:
+                {
+                    // Concentric shock rings around a core dot.
+                    var r = p.magnitude;
+                    var d = Mathf.Min(Mathf.Abs(r - 0.32f) - 0.06f,
+                        Mathf.Min(Mathf.Abs(r - 0.58f) - 0.06f,
+                            Mathf.Min(Mathf.Abs(r - 0.82f) - 0.05f, r - 0.11f)));
+                    return new Color(0.90f, 1f, 0.96f, SmoothAlpha(d, aa));
                 }
                 default:
                     return Color.clear;

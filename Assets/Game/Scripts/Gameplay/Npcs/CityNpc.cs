@@ -75,6 +75,12 @@ namespace JpGame.Npcs
                 Destroy(_anim);
                 _anim = null;
             }
+            else
+            {
+                // The stroll is a constant speed; rate the walk clip
+                // once for it (its own clips are authored near 1.4 m/s).
+                _anim.LocomotionRate = WalkSpeed / 1.4f;
+            }
         }
 
         private void OnDestroy()

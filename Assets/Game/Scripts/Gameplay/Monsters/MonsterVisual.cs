@@ -109,7 +109,19 @@ namespace JpGame.Monsters
             var speed = Time.deltaTime > 0f ? delta.magnitude / Time.deltaTime : 0f;
 
             if (_anim != null)
+            {
                 _anim.MoveBlend = Mathf.Clamp01(speed / _fullSpeed);
+                // Clip rate follows the real speed: the walk clip is
+                // authored around wanderSpeed, the run clip around
+                // chaseSpeed, so each plays at 1x exactly when the
+                // body moves at the speed it was made for.
+                var nominal = speed < _fullSpeed * 0.5f
+                    ? Mathf.Max(_monster != null ? _monster.wanderSpeed : 1.6f, 0.1f)
+                    : _fullSpeed;
+                _anim.LocomotionRate = speed < 0.05f
+                    ? 1f
+                    : Mathf.Clamp(speed / nominal, 0.5f, 1.6f);
+            }
 
             // Face the travel direction.
             if (_model != null && delta.sqrMagnitude > 0.000001f)

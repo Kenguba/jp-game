@@ -20,6 +20,18 @@ namespace JpGame.Player
     /// - Melee 旋风斩： a full-circle slash around the player.
     /// - Bow 五连箭雨： five arrows fanned across the facing direction.
     /// - Gun 穿甲重击： one heavy piercing shot along the facing.
+    ///
+    /// Three universal extra skills sit beside the archetype skill
+    /// (00009R follow-up), each on its own HUD button and cooldown,
+    /// all reading the equipped weapon's damage row and all dealing
+    /// damage through the same IDamageable.TakeDamage path as every
+    /// other hit (so the [Monster] hit log and HitFeedback apply):
+    /// - 雷霆万钧： lightning strikes the nearest target in 15 m,
+    ///   splashing half damage to its neighbours within 3.5 m.
+    /// - 连珠爆射： six pooled projectiles in a 0.35 s burst along
+    ///   the facing (melee weapons borrow a base projectile speed).
+    /// - 震荡冲击： a radial shockwave — damage plus a hard shove
+    ///   (Monster.KnockbackFrom) on everything within 4.6 m.
     /// </summary>
     [RequireComponent(typeof(PlayerController))]
     [RequireComponent(typeof(WeaponController))]
@@ -52,12 +64,27 @@ namespace JpGame.Player
             }
         }
 
+        private static readonly SkillSpec[] ExtraSpecs =
+        {
+            new SkillSpec("雷霆万钧", 10f, 2.2f),
+            new SkillSpec("连珠爆射", 8f, 0.45f),
+            new SkillSpec("震荡冲击", 9f, 1.3f),
+        };
+
+        public const int ExtraSkillCount = 3;
+        private const float LightningRange = 15f;
+        private const float LightningSplashRadius = 3.5f;
+        private const float ShockwaveRadius = 4.6f;
+        private const int BurstCount = 6;
+        private const float BurstInterval = 0.07f;
+
         public event Action OnSkillCast;
 
         private PlayerController _movement;
         private WeaponController _weapons;
         private float _skillReadyAt;
         private float _dashReadyAt;
+        private readonly float[] _extraReadyAt = new float[ExtraSkillCount];
 
         public string WeaponSkillName =>
             _weapons != null && _weapons.CurrentDefinition != null
@@ -74,6 +101,14 @@ namespace JpGame.Player
 
         public float WeaponSkillSecondsLeft => Mathf.Max(0f, _skillReadyAt - Time.time);
         public float DashSecondsLeft => Mathf.Max(0f, _dashReadyAt - Time.time);
+
+        public string ExtraSkillName(int index) => ExtraSpecs[index].Name;
+
+        public float ExtraSkillCooldown01(int index) =>
+            Cooldown01(_extraReadyAt[index], ExtraSpecs[index].Cooldown);
+
+        public float ExtraSkillSecondsLeft(int index) =>
+            Mathf.Max(0f, _extraReadyAt[index] - Time.time);
 
         private static float Cooldown01(float readyAt, float cooldown)
         {
@@ -156,6 +191,111 @@ namespace JpGame.Player
             var origin = transform.position + Vector3.up * 1.2f + transform.forward * 0.5f;
             bullet.Launch(origin, transform.forward, definition.projectileSpeed,
                 definition.damage * spec.DamageScale, definition.range, gameObject);
+        }
+
+        // Universal extra skills --------------------------------------
+
+        public bool CastExtraSkill(int index)
+        {
+            var definition = _weapons != null ? _weapons.CurrentDefinition : null;
+            if (definition == null || index < 0 || index >= ExtraSkillCount) return false;
+            if (Time.time < _extraReadyAt[index]) return false;
+            var spec = ExtraSpecs[index];
+
+            var fired = false;
+            switch (index)
+            {
+                case 0: fired = CastLightning(definition, spec); break;
+                case 1:
+                    if (ProjectilePool.Instance != null)
+                    {
+                        StartCoroutine(BurstRoutine(definition, spec));
+                        fired = true;
+                    }
+                    break;
+                case 2: CastShockwave(definition, spec); fired = true; break;
+            }
+            if (!fired) return false;
+
+            _extraReadyAt[index] = Time.time + spec.Cooldown;
+            _weapons.NotifySkillAttack();
+            OnSkillCast?.Invoke();
+            return true;
+        }
+
+        /// <summary>Nearest living damageable in range eats the bolt;
+        /// anything alive near it takes half. No target, no cast —
+        /// the cooldown is not consumed.</summary>
+        private bool CastLightning(WeaponDefinition definition, SkillSpec spec)
+        {
+            var hits = Physics.OverlapSphere(transform.position, LightningRange);
+            IDamageable primary = null;
+            var primaryPos = Vector3.zero;
+            var bestSqr = float.MaxValue;
+            foreach (var hit in hits)
+            {
+                var target = hit.GetComponentInParent<IDamageable>();
+                if (target == null || !target.IsAlive) continue;
+                var comp = target as Component;
+                if (comp == null || comp.transform == transform) continue;
+                var sqr = (comp.transform.position - transform.position).sqrMagnitude;
+                if (sqr >= bestSqr) continue;
+                bestSqr = sqr;
+                primary = target;
+                primaryPos = comp.transform.position;
+            }
+            if (primary == null) return false;
+
+            var damage = definition.damage * spec.DamageScale;
+            primary.TakeDamage(damage, gameObject);
+            var splash = Physics.OverlapSphere(primaryPos, LightningSplashRadius);
+            foreach (var hit in splash)
+            {
+                var target = hit.GetComponentInParent<IDamageable>();
+                if (target == null || target == primary || !target.IsAlive) continue;
+                var comp = target as Component;
+                if (comp == null || comp.transform == transform) continue;
+                target.TakeDamage(damage * 0.5f, gameObject);
+            }
+            return true;
+        }
+
+        private System.Collections.IEnumerator BurstRoutine(
+            WeaponDefinition definition, SkillSpec spec)
+        {
+            var speed = Mathf.Max(definition.projectileSpeed, 30f);
+            for (var i = 0; i < BurstCount; i++)
+            {
+                var bullet = ProjectilePool.Instance != null
+                    ? ProjectilePool.Instance.Get() : null;
+                if (bullet != null)
+                {
+                    var origin = transform.position + Vector3.up * 1.2f +
+                                 transform.forward * 0.5f;
+                    var direction = Quaternion.Euler(0f, (i - 2.5f) * 1.1f, 0f) *
+                                    transform.forward;
+                    bullet.Launch(origin, direction, speed,
+                        definition.damage * spec.DamageScale,
+                        definition.range + 4f, gameObject);
+                }
+                if (i + 1 < BurstCount)
+                    yield return new WaitForSeconds(BurstInterval);
+            }
+        }
+
+        private void CastShockwave(WeaponDefinition definition, SkillSpec spec)
+        {
+            var hits = Physics.OverlapSphere(transform.position, ShockwaveRadius);
+            foreach (var hit in hits)
+            {
+                var target = hit.GetComponentInParent<IDamageable>();
+                if (target == null || !target.IsAlive) continue;
+                var comp = target as Component;
+                if (comp == null || comp.transform == transform) continue;
+                target.TakeDamage(definition.damage * spec.DamageScale, gameObject);
+                if (target is JpGame.Monsters.Monster monster)
+                    monster.KnockbackFrom(gameObject, 1.7f);
+            }
         }
     }
 }

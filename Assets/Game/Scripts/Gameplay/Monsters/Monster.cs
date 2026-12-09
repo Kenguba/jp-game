@@ -205,6 +205,12 @@ namespace JpGame.Monsters
             Debug.Log($"[Monster] hit kana={Kana.Glyph} amount={amount} -> died");
         }
 
+        /// <summary>External shove (the shockwave skill): the same
+        /// zone-clamped knockback a landed hit applies, exposed for
+        /// effects that push without dealing damage themselves.</summary>
+        public void KnockbackFrom(GameObject source, float distance) =>
+            ApplyKnockback(source, distance);
+
         /// <summary>A landed hit shoves the body away from the attacker
         /// (clamped into the zone), on top of the hit clip the visual
         /// already plays off LastDamageTaken.</summary>
