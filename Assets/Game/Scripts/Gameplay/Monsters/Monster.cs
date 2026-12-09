@@ -245,7 +245,7 @@ namespace JpGame.Monsters
 
             var gm = GameManager.Instance;
             var isTarget = gm == null ||
-                (gm.HasTarget && gm.CurrentTarget != null &&
+                (gm.HasTarget &&
                  gm.CurrentTarget.Glyph == Kana.Glyph);
             if (!isTarget)
             {
