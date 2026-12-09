@@ -33,6 +33,10 @@ on:
         description: "Use the release keystore (needs keystore secrets)"
         type: boolean
         default: false
+      probe_only:
+        description: "Probe only: install, activate license, import + compile check, no APK"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -282,7 +286,47 @@ jobs:
           fi
           echo "Unity Personal license activated (Unity_lic.ulf present, $(stat -c%s "$ULF") bytes)."
 
+      - name: Probe import (migration + script compile check)
+        if: ${{ inputs.probe_only }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/ci-logs"
+          IMPORT_RC=0
+          "$UNITY_BIN" -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -buildTarget Android \
+            -logFile "$RUNNER_TEMP/import.log" || IMPORT_RC=$?
+          cp "$RUNNER_TEMP/import.log" "$GITHUB_WORKSPACE/ci-logs/import.log" || true
+          echo "Editor exit code: $IMPORT_RC"
+          FAIL=0
+          if grep -qE "error CS[0-9]+" "$RUNNER_TEMP/import.log"; then
+            echo "::error::Script compile errors found:"
+            grep -E "error CS[0-9]+" "$RUNNER_TEMP/import.log" | sort -u | head -40
+            FAIL=1
+          fi
+          if grep -qiE "An error occurred while resolving packages|Failed to resolve package" "$RUNNER_TEMP/import.log"; then
+            echo "::error::Package resolution errors found:"
+            grep -iE "resolving packages|Failed to resolve package" "$RUNNER_TEMP/import.log" | sort -u | head -40
+            FAIL=1
+          fi
+          if grep -qiE "No ULF license found|Entitlement.*not found" "$RUNNER_TEMP/import.log"; then
+            echo "::error::Licensing problems found in the import log:"
+            grep -iE "licens|entitlement" "$RUNNER_TEMP/import.log" | sort -u | head -40
+            FAIL=1
+          fi
+          if [ "$FAIL" != "0" ]; then
+            exit 1
+          fi
+          if [ "$IMPORT_RC" != "0" ]; then
+            echo "::error::Editor exited non-zero ($IMPORT_RC) without a classified error - see import log tail"
+            tail -60 "$RUNNER_TEMP/import.log"
+            exit 1
+          fi
+          echo "Probe passed: license OK, project migrated, all scripts compiled."
+          cat "$GITHUB_WORKSPACE/ProjectSettings/ProjectVersion.txt" || true
+
       - name: Build Android APK
+        if: ${{ !inputs.probe_only }}
         run: |
           set -uo pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
@@ -306,6 +350,7 @@ jobs:
           echo "APK built: $(stat -c%s build/Android/jp-game.apk) bytes"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.probe_only }}
         with:
           name: jp-game-android
           path: build/Android/jp-game.apk
