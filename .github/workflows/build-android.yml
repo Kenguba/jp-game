@@ -75,7 +75,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: unity-dl-cache
-          key: unity-dl-6000.0.64f1-5360b7cd7953-v1
+          key: unity-dl-6000.0.64f1-5360b7cd7953-v2
 
       - name: Cache Library
         uses: actions/cache@v4
@@ -116,12 +116,10 @@ jobs:
               echo "::error::Size mismatch for $1: got $actual bytes, expected $2"
               exit 1
             fi
-            # Populate the download cache with the two big Unity files
+            # Populate the download cache with every fetched file
             # (the install step deletes its $DL copies after extraction;
             # the cache copies are what actions/cache saves post-job).
-            case "$(basename "$3")" in
-              Unity.tar.xz|android.pkg) cp "$3" "$cache_copy" ;;
-            esac
+            cp "$3" "$cache_copy"
           }
           fetch_unzip() { # fetch_unzip <url> <size> <name>; extracts to $DL/<name>.x, removes zip
             fetch "$1" "$2" "$DL/$3"
