@@ -5,18 +5,26 @@ using JpGame.Gameplay;
 namespace JpGame.World
 {
     /// <summary>
-    /// The modern Japanese city district (00006R): a new slab grafted onto
-    /// the island's south edge, built from the Kobo town-buildings pack
-    /// (CC-free commercial license, FBX) with DPC sampler street props.
+    /// The modern Japanese city district (00006R, buildings replaced in
+    /// 00009R): a new slab grafted onto the island's south edge. The
+    /// building stock is the Kobo town-buildings pack plus Polyfork
+    /// Little Tokyo shophouses, converted from the GLB originals with
+    /// their palette / vertex colours baked into flat materials (the
+    /// pack FBXs' external palette texture never bound in the build,
+    /// which is why the old facades rendered as plain dark boxes).
+    /// Colour-variant files (_b / _c) and per-placement scale/rotation
+    /// keep repeats from reading as clones. DPC sampler props stay.
     /// Layout, in the same data-driven spirit as the village:
     /// - one east-west main street with a crossing at its east end
     /// - north row: office / high-rise zone (24F tower as the landmark)
-    /// - south row: shopping street (shop houses, a kanban shop, stalls)
+    /// - a taller backdrop row behind it for skyline depth
+    /// - south row: shopping street (shop houses, a konbini, a parlour)
     /// - west end: residential zone (danchi blocks + modern houses)
-    /// - east end: station corner (ticket machine, crossing signals) and
-    ///   a schoolyard corner (cherry tree behind a fence line)
+    /// - east end: station corner (ticket machine, crossing signals),
+    ///   a bathhouse, and a schoolyard corner (cherry tree)
     /// Buildings are fitted by measured height through ModelLibrary and
-    /// get a bounds-fitted BoxCollider, exactly like HouseBuilder.
+    /// get a bounds-fitted BoxCollider, exactly like HouseBuilder, and
+    /// register with BuildingOcclusion for camera collision + fading.
     /// Landmarks + the NPC sidewalk loop are published for MapView and
     /// CityNpc — layout numbers live here and nowhere else.
     /// </summary>
@@ -88,7 +96,9 @@ namespace JpGame.World
             }
         }
 
-        // Kobo buildings: path suffix under Models/Environment/City/.
+        // Building models: path suffix under Models/Environment/City/.
+        // tb_* = Kobo town buildings (GLB-baked), lt_* = Polyfork
+        // Little Tokyo. Colour variants (_b/_c) are separate files.
         private static readonly Placement[] Buildings =
         {
             // Office / high-rise row (north side, facing the street)
@@ -96,20 +106,29 @@ namespace JpGame.World
             new Placement("tb_mansion_10f_01",      new Vector3(-20f, 0f, -63f), 180f, 26f),
             new Placement("tb_office_building_8f_01", new Vector3(-4f, 0f, -63f), 180f, 21f),
             new Placement("tb_tenant_building_7f_01", new Vector3(10f, 0f, -63f), 180f, 18f),
-            new Placement("tb_pencil_building_6f_01", new Vector3(22f, 0f, -63f), 180f, 16f),
-            new Placement("tb_mansion_5f_01",       new Vector3(36f, 0f, -63f), 180f, 14f),
+            new Placement("tb_pencil_building_6f_01_b", new Vector3(22f, 0f, -63f), 180f, 16f),
+            new Placement("tb_mansion_5f_01_b",     new Vector3(36f, 0f, -63f), 180f, 14f),
+            // Backdrop row (skyline depth behind the office row)
+            new Placement("tb_mansion_10f_01_b",    new Vector3(-50f, 0f, -75f), 180f, 28f),
+            new Placement("tb_mansion_10f_01_c",    new Vector3(-24f, 0f, -75f), 180f, 30f),
+            new Placement("tb_office_building_8f_01_c", new Vector3(4f, 0f, -74f), 180f, 24f),
+            new Placement("tb_tenant_building_7f_01_b", new Vector3(28f, 0f, -73f), 180f, 21f),
             // Shopping row (south side of the street)
-            new Placement("tb_shop_house_3f_01",    new Vector3(-16f, 0f, -38f), 0f, 9.5f),
-            new Placement("tb_kanban_shop_2f_01",   new Vector3(-6f, 0f, -38f), 0f, 7.5f),
-            new Placement("tb_kanban_shop_2f_01",   new Vector3(4f, 0f, -38f), 0f, 7.8f),
+            new Placement("lt_wide_shophouse",      new Vector3(-38f, 0f, -38f), 0f, 8.5f),
+            new Placement("lt_three_storey_shophouse", new Vector3(-28f, 0f, -38f), 0f, 9.5f),
+            new Placement("tb_shop_house_3f_01_c",  new Vector3(-16f, 0f, -38f), 0f, 9.5f),
+            new Placement("lt_convenience_store",   new Vector3(-6f, 0f, -38f), 0f, 5.5f),
+            new Placement("tb_kanban_shop_2f_01_b", new Vector3(4f, 0f, -38f), 0f, 7.8f),
             new Placement("tb_warehouse_workshop_01", new Vector3(16f, 0f, -38f), 0f, 8f),
             new Placement("tb_parking_garage_3f_01", new Vector3(30f, 0f, -39f), 0f, 9f),
+            new Placement("lt_amusement_parlour",   new Vector3(42f, 0f, -38f), 0f, 9f),
+            new Placement("lt_bathhouse",           new Vector3(52f, 0f, -39f), 0f, 10f),
             // Residential west end
-            new Placement("tb_danchi_5f_01",        new Vector3(-51f, 0f, -58f), 90f, 14f),
+            new Placement("tb_danchi_5f_01_b",      new Vector3(-51f, 0f, -58f), 90f, 14f),
             new Placement("tb_danchi_4f_01",        new Vector3(-51f, 0f, -44f), 90f, 11.5f),
-            new Placement("tb_wooden_apartment_2f_01", new Vector3(-46f, 0f, -71f), 0f, 6.5f),
-            new Placement("tb_house_modern_2f_01",  new Vector3(-34f, 0f, -72f), 0f, 6f),
-            new Placement("tb_house_tile_2f_01",    new Vector3(-24f, 0f, -72f), 0f, 6f),
+            new Placement("tb_wooden_apartment_2f_01_c", new Vector3(-46f, 0f, -71f), 0f, 6.5f),
+            new Placement("tb_house_modern_2f_01_b", new Vector3(-34f, 0f, -72f), 0f, 6f),
+            new Placement("tb_house_tile_2f_01_c",  new Vector3(-24f, 0f, -72f), 0f, 6f),
         };
 
         // DPC sampler props (indices into ModelLibrary.CityPropModels).
@@ -132,6 +151,7 @@ namespace JpGame.World
 
         public static void Build(Transform parent)
         {
+            BuildingOcclusion.Clear();
             var root = new GameObject("CityDistrict");
             root.transform.SetParent(parent, false);
 
@@ -160,15 +180,16 @@ namespace JpGame.World
 
         private static void BuildGround(Transform parent)
         {
-            // City slab: concrete extension of the island to the south.
+            // City slab: paved extension of the island to the south.
             // Top sits 0.02 above the island ground so the overlap band
-            // never z-fights.
+            // never z-fights. The whole district floor is pavement
+            // (00009R) — no grass between buildings.
             var slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
             slab.name = "CitySlab";
             slab.transform.SetParent(parent, false);
             slab.transform.position = new Vector3(0f, -0.48f, -57f);
             slab.transform.localScale = new Vector3(124f, 1f, 46f);
-            Apply(slab, EnvironmentPalette.Rock);
+            Apply(slab, PavementMaterial(30f, 11f));
 
             var road = GameObject.CreatePrimitive(PrimitiveType.Cube);
             road.name = "MainStreet";
@@ -177,6 +198,26 @@ namespace JpGame.World
             road.transform.localScale = new Vector3(116f, 0.05f, 7f);
             Apply(road, EnvironmentPalette.LampPole);
 
+            // Sidewalk strips flanking the main street (the NPC loop
+            // walks on these), light concrete against the asphalt.
+            foreach (var z in new[] { -45.3f, -54.7f })
+            {
+                var walk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                walk.name = "Sidewalk";
+                walk.transform.SetParent(parent, false);
+                walk.transform.position = new Vector3(0f, 0.03f, z);
+                walk.transform.localScale = new Vector3(116f, 0.06f, 2.4f);
+                Apply(walk, EnvironmentPalette.Plaster);
+            }
+
+            // Station plaza pad under the crossing props (east end).
+            var plaza = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plaza.name = "StationPlaza";
+            plaza.transform.SetParent(parent, false);
+            plaza.transform.position = new Vector3(50f, 0.02f, -50f);
+            plaza.transform.localScale = new Vector3(24f, 0.04f, 20f);
+            Apply(plaza, PavementMaterial(6f, 5f));
+
             // Connector path from the village's south edge to the street.
             var connector = GameObject.CreatePrimitive(PrimitiveType.Cube);
             connector.name = "CityConnector";
@@ -184,6 +225,27 @@ namespace JpGame.World
             connector.transform.position = new Vector3(0f, 0.03f, -27f);
             connector.transform.localScale = new Vector3(5f, 0.05f, 14f);
             Apply(connector, EnvironmentPalette.DirtPath);
+        }
+
+        /// <summary>
+        /// Concrete paving material from the shared tile texture
+        /// (2 m slabs, grout lines). One material per repeat scale —
+        /// the slab and the plaza — built at runtime like every other
+        /// palette material in this code-built scene.
+        /// </summary>
+        private static Material PavementMaterial(float repeatX, float repeatY)
+        {
+            var shader = Shader.Find("Standard") ?? Shader.Find("Unlit/Color");
+            var mat = new Material(shader) { name = "CityPavement" };
+            var tex = Resources.Load<Texture2D>(
+                "Models/Environment/City/pavement_tiles");
+            if (tex != null)
+            {
+                mat.mainTexture = tex;
+                mat.mainTextureScale = new Vector2(repeatX, repeatY);
+            }
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.05f);
+            return mat;
         }
 
         private static void PlaceFitted(Transform parent, Placement p, bool collide)
@@ -204,6 +266,7 @@ namespace JpGame.World
             var collider = root.AddComponent<BoxCollider>();
             collider.center = new Vector3(0f, bounds.size.y / 2f, 0f);
             collider.size = bounds.size;
+            BuildingOcclusion.Register(root, collider);
         }
 
         private static Transform Group(Transform parent, string name)
