@@ -147,7 +147,7 @@ namespace JpGame.Monsters
         /// <summary>
         /// Free-combat targets for one city area (or the dev-mode Boss
         /// area): same bodies and pools as the island monsters, but no
-        /// kana — any hit kills, per the city shooting brief.
+        /// kana — hits simply drain HP, per the city shooting brief.
         /// </summary>
         private void SpawnCityZone(WorldZone zone, int count)
         {

@@ -35,12 +35,23 @@ namespace JpGame.Monsters
 
         /// <summary>
         /// City / dev-mode targets (00007R): no kana, no quest judgement —
-        /// any weapon hit kills, so the city works as a shooting range
-        /// while the island keeps its kana loop untouched.
+        /// weapon damage simply drains the HP pool, so the city works as
+        /// a shooting range while the island keeps its kana loop.
         /// </summary>
         public bool FreeCombat { get; private set; }
         public WorldZone Zone => _zone;
         public float DiedAt { get; private set; } = -1f;
+
+        /// <summary>Real hit points (the head health bar's one source):
+        /// weapon damage subtracts here inside TakeDamage and death is
+        /// Hp reaching zero — nothing else keeps a copy. Boss-area
+        /// bodies carry a deeper pool than street/row monsters.</summary>
+        public float MaxHp { get; private set; } = DefaultMaxHp;
+        public float Hp { get; private set; }
+        public float HpFraction => MaxHp > 0f ? Hp / MaxHp : 0f;
+
+        private const float DefaultMaxHp = 40f;
+        private const float BossMaxHp = 120f;
 
         public float wanderSpeed = 1.6f;
         public float chaseSpeed = 3.0f;
@@ -50,6 +61,7 @@ namespace JpGame.Monsters
         private Transform _player;
         private Vector3 _wanderTarget;
         private TextMesh _label;
+        private MonsterHealthBar _healthBar;
         private System.Random _rng;
         private Coroutine _hideRoutine;
         private float _homeY = MonsterSpawner.GroundRootY;
@@ -63,6 +75,8 @@ namespace JpGame.Monsters
             _wanderTarget = transform.position;
             _homeY = transform.position.y;
             MakeLabel();
+            ResetHp();
+            MakeHealthBar();
         }
 
         /// <summary>Free-combat setup for city targets: same wander /
@@ -75,6 +89,33 @@ namespace JpGame.Monsters
             _rng = rng;
             _wanderTarget = transform.position;
             _homeY = transform.position.y;
+            ResetHp();
+            MakeHealthBar();
+        }
+
+        private void ResetHp()
+        {
+            MaxHp = _zone != null && _zone.IsBossArea ? BossMaxHp : DefaultMaxHp;
+            Hp = MaxHp;
+        }
+
+        /// <summary>The head bar sits just above the fitted body's
+        /// skull (the root rides 1 m up, so local head height is
+        /// BodyHeight − 1). Boss bars ride a touch higher and wider —
+        /// MonsterHealthBar handles the size.</summary>
+        private void MakeHealthBar()
+        {
+            var boss = _zone != null && _zone.IsBossArea;
+            if (_healthBar != null)
+            {
+                _healthBar.SetFraction(1f);
+                _healthBar.SetVisible(true);
+                return;
+            }
+            var visual = GetComponent<MonsterVisual>();
+            var bodyHeight = visual != null ? visual.BodyHeight : 2f;
+            var topY = bodyHeight - (boss ? 0.55f : 0.7f);
+            _healthBar = MonsterHealthBar.Attach(gameObject, topY, boss);
         }
 
         private void MakeLabel()
@@ -169,10 +210,15 @@ namespace JpGame.Monsters
         }
 
         /// <summary>
-        /// All weapon damage arrives here (IDamageable). The kana judgement
-        /// lives in GameManager.ResolveHit: a correct-kana hit kills (V1 —
-        /// weapon damage numbers are recorded for later Boss/HP scaling),
-        /// a wrong-kana hit deals no damage and the monster hops instead.
+        /// All weapon damage arrives here (IDamageable) and subtracts
+        /// from Hp; death is Hp reaching zero. The kana judgement still
+        /// lives in GameManager.ResolveHit, but it now runs only on the
+        /// killing blow of the correct target, so its bookkeeping
+        /// (score, row progress, next target) fires exactly once per
+        /// kill, as it did when every correct hit killed outright.
+        /// A wrong-kana hit still deals the monster no damage at all —
+        /// ResolveHit runs at once for its mistake bookkeeping and the
+        /// monster hops instead.
         /// </summary>
         public float LastDamageTaken { get; private set; }
 
@@ -183,6 +229,13 @@ namespace JpGame.Monsters
 
             if (FreeCombat)
             {
+                if (!ApplyHpDamage(amount))
+                {
+                    ApplyKnockback(attacker, 0.25f);
+                    HitTaken?.Invoke(this, amount, attacker, HitOutcome.Damaged);
+                    Debug.Log($"[Monster] hit free-combat amount={amount} -> hp {Hp}/{MaxHp}");
+                    return;
+                }
                 ApplyKnockback(attacker, 0.45f);
                 Die();
                 HitTaken?.Invoke(this, amount, attacker, HitOutcome.Killed);
@@ -191,18 +244,40 @@ namespace JpGame.Monsters
             }
 
             var gm = GameManager.Instance;
-            if (gm != null && !gm.ResolveHit(Kana))
+            var isTarget = gm == null ||
+                (gm.HasTarget && gm.CurrentTarget != null &&
+                 gm.CurrentTarget.Glyph == Kana.Glyph);
+            if (!isTarget)
             {
+                if (gm != null) gm.ResolveHit(Kana);
                 OnSurvivedWrongHit();
                 ApplyKnockback(attacker, 0.25f);
                 HitTaken?.Invoke(this, amount, attacker, HitOutcome.WrongKana);
                 Debug.Log($"[Monster] hit kana={Kana.Glyph} amount={amount} -> wrong kana, survived");
                 return;
             }
+            if (!ApplyHpDamage(amount))
+            {
+                ApplyKnockback(attacker, 0.25f);
+                HitTaken?.Invoke(this, amount, attacker, HitOutcome.Damaged);
+                Debug.Log($"[Monster] hit kana={Kana.Glyph} amount={amount} -> hp {Hp}/{MaxHp}");
+                return;
+            }
+            if (gm != null) gm.ResolveHit(Kana);
             ApplyKnockback(attacker, 0.45f);
             Die();
             HitTaken?.Invoke(this, amount, attacker, HitOutcome.Killed);
             Debug.Log($"[Monster] hit kana={Kana.Glyph} amount={amount} -> died");
+        }
+
+        /// <summary>Subtracts real damage and pushes the new fraction
+        /// to the head bar in the same call, so the bar moves the
+        /// instant the hit lands. Returns true when the hit killed.</summary>
+        private bool ApplyHpDamage(float amount)
+        {
+            Hp = Mathf.Max(0f, Hp - amount);
+            if (_healthBar != null) _healthBar.SetFraction(HpFraction);
+            return Hp <= 0f;
         }
 
         /// <summary>External shove (the shockwave skill): the same
@@ -235,6 +310,7 @@ namespace JpGame.Monsters
         {
             IsAlive = false;
             DiedAt = Time.time;
+            if (_healthBar != null) _healthBar.SetVisible(false);
             // A rigged body plays its death clip before vanishing. The
             // judgement state (IsAlive) flips immediately either way,
             // so gameplay timing is unchanged — only the hide defers.
@@ -268,6 +344,12 @@ namespace JpGame.Monsters
             if (_label != null) _label.text = kana.Glyph;
             transform.position = position;
             _homeY = position.y;
+            ResetHp();
+            if (_healthBar != null)
+            {
+                _healthBar.SetFraction(1f);
+                _healthBar.SetVisible(true);
+            }
             IsAlive = true;
             gameObject.SetActive(true);
         }

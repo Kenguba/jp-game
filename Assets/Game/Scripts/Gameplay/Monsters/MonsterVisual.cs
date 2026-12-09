@@ -34,6 +34,11 @@ namespace JpGame.Monsters
 
         public float DeathDuration => _anim != null ? _anim.DeathDuration : 0f;
 
+        /// <summary>Fitted body height in metres (feet to head), kept
+        /// so head-height attachments — the health bar — can sit just
+        /// above the skull of any body kind.</summary>
+        public float BodyHeight { get; private set; } = 2f;
+
         public static MonsterVisual Attach(GameObject root, MonsterVisualKind kind)
         {
             var visual = root.AddComponent<MonsterVisual>();
@@ -60,6 +65,7 @@ namespace JpGame.Monsters
                 default:
                     modelPath = ModelLibrary.SkeletonWarriorModel; height = 2.0f; break;
             }
+            BodyHeight = height;
             var kayKit = kind == MonsterVisualKind.SkeletonWarrior ||
                          kind == MonsterVisualKind.SkeletonRogue ||
                          kind == MonsterVisualKind.SkeletonMage;
