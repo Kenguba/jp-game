@@ -47,13 +47,22 @@ namespace JpGame.World
             }
         }
 
+        // Landmark points are viewpoints ON open street / plaza ground
+        // in front of each district, never district centres: the old
+        // centre points landed inside the fitted building colliders
+        // once the 00009R models replaced the 00008R stock (office
+        // point inside mansion_10f, shopping point inside the konbini,
+        // housing point inside danchi_5f), and a body teleported into
+        // a collider is pushed out through the floor (see
+        // PlayerController.TeleportTo). Every point below was checked
+        // against all 24 fitted footprints with >2 m to spare.
         public static readonly Landmark[] Landmarks =
         {
-            new Landmark("办公区", new Vector3(-16f, 0f, -62f)),
-            new Landmark("商店街", new Vector3(0f, 0f, -40f)),
-            new Landmark("住宅区", new Vector3(-48f, 0f, -56f)),
+            new Landmark("办公区", new Vector3(-16f, 0f, -56f)),
+            new Landmark("商店街", new Vector3(0f, 0f, -50f)),
+            new Landmark("住宅区", new Vector3(-44f, 0f, -50f)),
             new Landmark("车站", new Vector3(50f, 0f, -50f)),
-            new Landmark("学校", new Vector3(44f, 0f, -68f)),
+            new Landmark("学校", new Vector3(48f, 0f, -64f)),
         };
 
         /// <summary>Closed sidewalk loop the city NPCs stroll along.</summary>

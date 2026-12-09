@@ -39,8 +39,25 @@ namespace JpGame.Player
             _controller = GetComponent<CharacterController>();
         }
 
+        private static readonly Collider[] OverlapHits = new Collider[16];
+
         /// <summary>Development-mode teleport: move the body without
-        /// the controller sweeping through everything in between.</summary>
+        /// the controller sweeping through everything in between.
+        ///
+        /// The destination is guaranteed free space before the body is
+        /// placed. A CharacterController that starts a frame embedded
+        /// in a collider is depenetrated by the physics solver along
+        /// the contact of least resistance — and a building's fitted
+        /// BoxCollider sits with its bottom face exactly on the ground
+        /// plane, coplanar with the capsule's feet, so that path leads
+        /// DOWN through the floor slab and the body ends up under the
+        /// world (00009R: three dev-panel landmarks were inside the
+        /// new models' footprints). If the requested point ever ends
+        /// up embedded again, walk outward in a horizontal spiral to
+        /// the nearest clear spot instead of placing the body inside
+        /// geometry. The camera is then snapped onto the body so the
+        /// first frame after the teleport is a normal follow view,
+        /// not a SmoothDamp flight through the ground.</summary>
         public void TeleportTo(Vector3 position)
         {
             if (_controller == null) _controller = GetComponent<CharacterController>();
@@ -48,8 +65,59 @@ namespace JpGame.Player
             _velocity = Vector3.zero;
             MoveDirection = Vector3.zero;
             _controller.enabled = false;
-            transform.position = position;
+            transform.position = FindClearSpot(position);
             _controller.enabled = true;
+
+            var cam = Camera.main;
+            var follow = cam != null ? cam.GetComponent<CameraFollow>() : null;
+            if (follow != null) follow.SnapToTarget();
+        }
+
+        /// <summary>The requested point, or the nearest horizontally
+        /// offset point where the body capsule overlaps nothing solid.
+        /// The test capsule is inset a touch (segment ±0.4, radius
+        /// 0.48 against the real ±0.5 / 0.5) so that resting contact
+        /// with the ground itself never counts as embedded.</summary>
+        private Vector3 FindClearSpot(Vector3 position)
+        {
+            if (!OverlapsBody(position)) return position;
+            for (var radius = 1f; radius <= 4.01f; radius += 1f)
+            {
+                for (var step = 0; step < 8; step++)
+                {
+                    var angle = step * Mathf.PI / 4f;
+                    var candidate = position + new Vector3(
+                        Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                    if (!OverlapsBody(candidate)) return candidate;
+                }
+            }
+            return position;
+        }
+
+        private bool OverlapsBody(Vector3 position)
+        {
+            var count = Physics.OverlapCapsuleNonAlloc(
+                position + Vector3.up * -0.4f, position + Vector3.up * 0.4f,
+                0.48f, OverlapHits, ~0, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                var hit = OverlapHits[i];
+                if (hit == null || hit == (Collider)_controller ||
+                    hit.transform.IsChildOf(transform))
+                    continue;
+                // Floors and low platforms are support, not embedding:
+                // the ground slabs, road strips and the flat Boss
+                // marker disc (whose top is the Boss landing plane)
+                // must never count, or working destinations would be
+                // "repaired" away. A hazard is geometry taller than
+                // the body, or any solid that swallows the body's
+                // centre outright.
+                var bounds = hit.bounds;
+                if (bounds.size.y > 2.2f) return true;
+                bounds.Expand(-0.1f);
+                if (bounds.Contains(position)) return true;
+            }
+            return false;
         }
 
         /// <summary>Starts a dash: the player covers distance along

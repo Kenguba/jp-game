@@ -30,6 +30,7 @@ namespace JpGame.Player
         private const float BoomMargin = 0.12f;
         private const float BoomMin = 0.6f;
         private const float BoomRecoverSpeed = 4f;
+        private const float MinCameraHeight = 0.55f;
 
         public Transform target;
         public Vector3 offset = new Vector3(0f, 9f, -7f);
@@ -47,6 +48,28 @@ namespace JpGame.Player
         private readonly RaycastHit[] _boomHits = new RaycastHit[8];
 
         public void SetDragging(bool dragging) => _dragging = dragging;
+
+        /// <summary>
+        /// Teleport snap: place the camera at the follow position for
+        /// the target's current spot immediately, discarding any
+        /// SmoothDamp velocity. Without this, a cross-map teleport
+        /// leaves the camera flying in a straight line from the old
+        /// spot to the new one — straight through the ground slab and
+        /// buildings (00009R dev-panel teleports). Called by
+        /// PlayerController.TeleportTo.
+        /// </summary>
+        public void SnapToTarget()
+        {
+            if (target == null) return;
+            EnsureInitialized();
+            _velocity = Vector3.zero;
+            _lastTargetPos = target.position;
+            var focus = target.position + Vector3.up * LookHeight;
+            var orbitDir = Quaternion.Euler(_pitch, _yaw, 0f) * Vector3.back;
+            _boom = BoomCast(focus, orbitDir);
+            transform.position = focus + orbitDir * _boom;
+            transform.LookAt(focus);
+        }
 
         public void RotateBy(Vector2 screenDelta)
         {
@@ -99,8 +122,15 @@ namespace JpGame.Player
 
             var desired = focus + orbitDir * _boom;
             var activeSmooth = _dragging ? DragSmoothTime : smoothTime;
-            transform.position = Vector3.SmoothDamp(
+            var position = Vector3.SmoothDamp(
                 transform.position, desired, ref _velocity, activeSmooth);
+            // The camera never goes below the ground plane. The orbit
+            // math alone already keeps it above the focus (pitch is
+            // clamped positive), so this floor can only engage when
+            // the target itself is somewhere it should never be —
+            // exactly the states that must not render from underground.
+            if (position.y < MinCameraHeight) position.y = MinCameraHeight;
+            transform.position = position;
             transform.LookAt(focus);
 
             BuildingOcclusion.Tick(transform.position, focus, Time.deltaTime);
