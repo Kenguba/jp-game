@@ -62,6 +62,8 @@ namespace FDSGAME.Player
             if (_weapons != null) _weapons.OnAttackStarted += OnAttackStarted;
         }
 
+        public void ShiftOrigin(Vector3 delta) => _lastPosition += delta;
+
         private void OnAttackStarted()
         {
             if (_anim != null) _anim.PlayAttack();

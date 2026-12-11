@@ -63,6 +63,12 @@ namespace FDSGAME.Player
 
         public void SetDragging(bool dragging) => _dragging = dragging;
 
+        public void ShiftOrigin(Vector3 delta)
+        {
+            transform.position += delta;
+            _lastTargetPos += delta;
+        }
+
         /// <summary>
         /// Teleport snap: place the camera at the follow position for
         /// the target's current spot immediately, discarding any
