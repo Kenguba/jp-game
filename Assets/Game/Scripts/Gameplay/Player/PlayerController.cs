@@ -135,12 +135,15 @@ namespace FDSGAME.Player
 
         private void Update()
         {
+            var dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (_controller.isGrounded && _velocity.y < 0f) _velocity.y = -2f;
+            _velocity.y += Physics.gravity.y * dt;
+
             if (IsDashing)
             {
-                var step = Mathf.Min(_dashSpeed * Time.deltaTime, _dashDistanceLeft);
+                var step = Mathf.Min(_dashSpeed * dt, _dashDistanceLeft);
                 _dashDistanceLeft -= step;
-                _velocity.y = Physics.gravity.y * Time.deltaTime; // stay grounded
-                _controller.Move(_dashDirection * step + _velocity * Time.deltaTime);
+                _controller.Move(_dashDirection * step + _velocity * dt);
                 return;
             }
 
@@ -153,11 +156,10 @@ namespace FDSGAME.Player
             {
                 var targetRotation = Quaternion.LookRotation(move, Vector3.up);
                 transform.rotation = Quaternion.Slerp(
-                    transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+                    transform.rotation, targetRotation, rotationSpeed * dt);
             }
 
-            _velocity.y = Physics.gravity.y * Time.deltaTime; // stay grounded
-            _controller.Move((move * moveSpeed + _velocity) * Time.deltaTime);
+            _controller.Move((move * moveSpeed + _velocity) * dt);
         }
 
         private Vector2 ReadInput()
